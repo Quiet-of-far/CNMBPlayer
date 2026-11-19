@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(app.page, Page::Home);
         assert_eq!(app.bili_account_name().as_deref(), Some("Synthetic user"));
         assert_eq!(bili_session::load().unwrap().unwrap().uid, 17);
-        app.api.set_cookie("MUSIC_U=synthetic-netease".into());
+        app.api.set_test_cookie("MUSIC_U=synthetic-netease");
         // Existing queue/favorites remain when signing out of Bilibili.
         let part = super::super::bili::BiliTrack {
             id: "bili:BV1fE411i74u:123".into(),
@@ -513,7 +513,10 @@ mod tests {
         settle(&mut app).await;
         assert!(app.bili_account_name().is_none());
         assert!(bili_session::load().unwrap().is_none());
-        assert_eq!(app.api.session_cookie(), Some("MUSIC_U=synthetic-netease"));
+        assert_eq!(
+            app.api.session_cookie().as_deref(),
+            Some("MUSIC_U=synthetic-netease")
+        );
         assert_eq!(app.playback.playback_queue.len(), 1);
         assert_eq!(app.local_favorites.tracks.len(), 1);
         app.close_overlay();

@@ -332,6 +332,7 @@ impl App {
                 .home_sidebar
                 .created_playlists
                 .push(super::sidebar::HomeSidebarPlaylist {
+                    kind: super::sidebar::HomeSidebarItemKind::Playlist,
                     id: Some(collection.source_id()),
                     title: format!(
                         "{} · {}",

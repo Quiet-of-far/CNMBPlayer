@@ -143,16 +143,21 @@ async fn live_linux_bili_audio() {
     let mut player = AudioPlayer::new(&config, maintenance.clone()).unwrap();
     let path = player.cached_song_path(&tracks[0].id, "bili-highest");
     let (progress_tx, progress_rx) = see::sync::channel((0, 0));
-    let reader = StreamingReader::new(
-        client.http(),
-        &url,
-        path.clone(),
+    let source = Box::new(
+        || -> futures::future::LocalBoxFuture<'static, Result<String>> {
+            Box::pin(async { bail!("Smoke-test URL expired") })
+        },
+    );
+    let origin = super::super::streaming::Origin::new(
+        client.http().clone(),
         None,
-        progress_tx,
-        maintenance.clone(),
-    )
-    .await
-    .unwrap();
+        Some(url),
+        source,
+        super::super::streaming::RetryPolicy::DEFAULT,
+    );
+    let reader = StreamingReader::new(origin, path.clone(), progress_tx, maintenance.clone())
+        .await
+        .unwrap();
     let handle = StreamingReaderHandle::from(&reader);
     let total = reader.total();
     let decoder = compio::runtime::spawn_blocking(move || {

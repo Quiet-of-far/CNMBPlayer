@@ -214,6 +214,7 @@ impl App {
             self.browse.home_sidebar.created_playlists.insert(
                 0,
                 super::sidebar::HomeSidebarPlaylist {
+                    kind: super::sidebar::HomeSidebarItemKind::Playlist,
                     id: Some(LOCAL_FAVORITES.into()),
                     title: self.lang_text("本地收藏", "Local favorites").into(),
                     creator: "Bilibili".into(),

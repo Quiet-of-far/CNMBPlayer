@@ -1,0 +1,20 @@
+# Package a release binary built in the repository root.
+pkgname=cnmbplayer
+pkgver=0.7.5
+pkgrel=1
+pkgdesc='Terminal audio player for NetEase Cloud Music and Bilibili'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Quiet-of-far/CNMBPlayer'
+license=('AGPL-3.0-only')
+depends=('alsa-lib' 'chafa' 'glib2' 'openssl' 'pipewire' 'gcc-libs')
+provides=("cnmplayer=${pkgver}")
+conflicts=('cnmplayer')
+options=('!strip' '!debug')
+
+package() {
+  local repo="$startdir/../.."
+  install -Dm755 "$repo/target/release/cnmbplayer" "$pkgdir/usr/bin/cnmbplayer"
+  ln -s cnmbplayer "$pkgdir/usr/bin/cnmplayer"
+  install -Dm644 "$repo/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$repo/THIRD_PARTY_NOTICES.md" "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+}

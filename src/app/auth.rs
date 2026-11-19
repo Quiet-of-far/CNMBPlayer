@@ -14,15 +14,14 @@ use crate::data::config::AudioQuality;
 use crate::data::config::Language;
 use crate::data::persistence::PersistenceKey;
 use crate::data::private_roam;
-use crate::data::session;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use cria::ApiResponse;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyEvent;
 use crossterm::event::KeyModifiers;
-use ncm_api::ApiResponse;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -377,15 +376,27 @@ fn response_indicates_vip(response: &ApiResponse) -> bool {
         .pointer("/associator/expireTime")
         .and_then(|value| value.as_i64())
         .unwrap_or(0);
-    if associator_expire > now_ms {
-        return true;
-    }
-
-    false
+    associator_expire > now_ms
 }
 
 impl App {
     pub(super) async fn handle_login_key(&mut self, key: KeyEvent) {
+        use crate::data::keymap::{
+            KEY_LOGIN_ACCOUNT, KEY_LOGIN_PHONE, KEY_LOGIN_QR, keybind_matches,
+        };
+        if keybind_matches(KEY_LOGIN_QR, key) {
+            self.login.set_method(LoginMethod::Qr);
+            self.refresh_qr_login().await;
+            return;
+        }
+        if keybind_matches(KEY_LOGIN_ACCOUNT, key) {
+            self.login.set_method(LoginMethod::Username);
+            return;
+        }
+        if keybind_matches(KEY_LOGIN_PHONE, key) {
+            self.login.set_method(LoginMethod::Phone);
+            return;
+        }
         match key.code {
             KeyCode::F(5) => self.open_bili_account(),
             KeyCode::F(4) => {
@@ -397,12 +408,6 @@ impl App {
                     "Guest mode: Ctrl+S to search keywords@bili",
                 ));
             }
-            KeyCode::F(1) => {
-                self.login.set_method(LoginMethod::Qr);
-                self.refresh_qr_login().await;
-            }
-            KeyCode::F(2) => self.login.set_method(LoginMethod::Username),
-            KeyCode::F(3) => self.login.set_method(LoginMethod::Phone),
             KeyCode::Tab | KeyCode::Down => self.login.next_focus(),
             KeyCode::BackTab | KeyCode::Up => self.login.prev_focus(),
             KeyCode::Enter => self.submit_login_action().await,
@@ -455,9 +460,7 @@ impl App {
         self.settings.reset_navigation();
         self.session_cookie = None;
         self.api.clear_cookie();
-        let _ = self
-            .persistence
-            .enqueue_latest(PersistenceKey::Session, session::clear_cookie);
+        self.clear_persisted_session();
         self.clear_playback_memory();
         let _ = self
             .persistence
@@ -667,15 +670,8 @@ impl App {
     }
 
     async fn mark_login_success(&mut self, text: &str) {
-        self.session_cookie = self.api.session_cookie().map(|value| value.to_string());
-        if let Some(cookie) = self.session_cookie.as_deref() {
-            let cookie = cookie.to_string();
-            let _ = self
-                .persistence
-                .enqueue_latest(PersistenceKey::Session, move || {
-                    session::save_cookie(&cookie)
-                });
-        }
+        self.session_cookie = self.api.session_cookie();
+        self.persist_session_cookie();
         self.refresh_vip_audio_access().await;
         let _ = self.refresh_liked_song_cache().await;
         self.browse.home_sidebar = HomeSidebarState::default();

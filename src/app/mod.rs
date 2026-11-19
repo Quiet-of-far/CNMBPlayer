@@ -31,12 +31,15 @@ mod playlist_pagination;
 pub(crate) mod presentation;
 mod response;
 mod roam;
+mod scrobble;
 pub(crate) mod search_controller;
 pub(crate) mod settings_controller;
+mod shuffle;
 pub(crate) mod sidebar;
 mod startup;
 mod startup_controller;
 mod streaming;
+mod subscription;
 mod text;
 pub(crate) mod tracks;
 
@@ -190,6 +193,8 @@ pub(crate) struct App {
     /// 歌单页 / 专辑页行内下载图标的命中区（先于整行命中判定）。
     playlist_track_download_hits: Vec<(HitRect, usize)>,
     author_tile_hits: Vec<(HitRect, usize)>,
+    /// 歌手页 / 歌单页标题右侧收藏按钮的命中区（不可收藏时为 None）。
+    subscribe_button_hit: Option<HitRect>,
     search_item_hits: Vec<(HitRect, usize)>,
     /// 搜索页单曲行内下载图标的命中区。
     search_item_download_hits: Vec<(HitRect, usize)>,
@@ -198,7 +203,10 @@ pub(crate) struct App {
     /// about 弹窗里的形象彩蛋状态。
     #[cfg(feature = "easter-egg")]
     pub(crate) about_egg: AboutEasterEgg,
+    /// 当前登录态的会话 cookie（登录/恢复成功后才有值），兼作「已登录」标记。
     session_cookie: Option<String>,
+    /// 会话存档里最后写入的 cookie；ApiClient 合并服务端刷新后与它比较，变了才写盘。
+    persisted_session_cookie: Option<String>,
     pub(crate) should_quit: bool,
     launch_fullscreen_requested: bool,
     pub(crate) vip_audio_unlocked: bool,
@@ -251,9 +259,14 @@ impl App {
         let cache_maintenance = CacheMaintenance::new(config.cache.clone());
         let audio_player = AudioPlayer::new(&config, cache_maintenance.clone())?;
         let persistence = PersistenceWorker::spawn("cnmbplayer-persistence")?;
-        let saved_cookie = compio::runtime::spawn_blocking(session::load_cookie)
-            .await
-            .map_err(|_| anyhow!("session read task panicked"))??;
+        let (saved_cookie, device_id) = compio::runtime::spawn_blocking(|| -> Result<_> {
+            let cookie = session::load_cookie()?;
+            let device_id =
+                session::load_or_create_device_id(cria::util::device::generate_device_id)?;
+            Ok((cookie, device_id))
+        })
+        .await
+        .map_err(|_| anyhow!("session read task panicked"))??;
 
         let mut headers = header::HeaderMap::new();
         headers.insert(
@@ -266,6 +279,8 @@ impl App {
         );
         let http_client = Client::builder().default_headers(headers).build()?;
         let mut api = ApiState::new(saved_cookie.clone(), http_client.clone())?;
+        // 克隆共享会话 cookie，但设备 ID 按值复制：必须在派生后台 worker 之前设好。
+        api.set_device_id(device_id);
         api.bili_quality = config.bili_audio_quality;
         let saved_bili = compio::runtime::spawn_blocking(crate::data::bili_session::load).await;
         let mut bili_login = bili_login::BiliLogin::default();
@@ -355,6 +370,7 @@ impl App {
             playlist_track_hits: Vec::new(),
             playlist_track_download_hits: Vec::new(),
             author_tile_hits: Vec::new(),
+            subscribe_button_hit: None,
             search_item_hits: Vec::new(),
             search_item_download_hits: Vec::new(),
             input: InputController::default(),
@@ -362,6 +378,7 @@ impl App {
             #[cfg(feature = "easter-egg")]
             about_egg: AboutEasterEgg::default(),
             session_cookie: None,
+            persisted_session_cookie: saved_cookie.clone(),
             should_quit: false,
             launch_fullscreen_requested: false,
             vip_audio_unlocked: false,
@@ -428,7 +445,7 @@ impl App {
         app.startup.init = StartupInit::spawn(
             app.config.clone(),
             app.api.clone(),
-            saved_cookie,
+            saved_cookie.is_some(),
             skip_roam,
             steps,
         );
@@ -442,6 +459,35 @@ impl App {
         let _ = self
             .persistence
             .enqueue_latest(PersistenceKey::Config, move || snapshot.save());
+    }
+
+    /// 登录态下把 ApiClient 当前会话 cookie（含服务端刷新合并的部分）写入存档；
+    /// 与上次写入相同时不落盘。未登录、或存档 cookie 已被服务端拒绝时什么也不做。
+    pub(crate) fn persist_session_cookie(&mut self) {
+        if self.session_cookie.is_none() {
+            return;
+        }
+        let Some(cookie) = self.api.session_cookie() else {
+            return;
+        };
+        self.session_cookie = Some(cookie.clone());
+        if self.persisted_session_cookie.as_deref() == Some(cookie.as_str()) {
+            return;
+        }
+        self.persisted_session_cookie = Some(cookie.clone());
+        let _ = self
+            .persistence
+            .enqueue_latest(PersistenceKey::Session, move || {
+                session::save_cookie(&cookie)
+            });
+    }
+
+    /// 删除会话存档（登出或存档 cookie 被服务端拒绝）。
+    fn clear_persisted_session(&mut self) {
+        self.persisted_session_cookie = None;
+        let _ = self
+            .persistence
+            .enqueue_latest(PersistenceKey::Session, session::clear_cookie);
     }
 
     pub(crate) fn flush_persistence(&self) -> Result<()> {
@@ -505,6 +551,7 @@ impl App {
         self.tick_author_fetch();
         self.tick_playlist_fetch();
         self.tick_like_sync();
+        self.tick_subscription_sync();
         self.tick_download();
         self.tick_stderr_log_trim();
         trim_allocator_periodically();
