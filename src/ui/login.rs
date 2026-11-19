@@ -9,7 +9,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Wrap};
 
-const DEFAULT_OPENING_TITLE: &str = " ██████╗███╗   ██╗███╗   ███╗██████╗ ██╗      █████╗ ██╗   ██╗███████╗██████╗ \n██╔════╝████╗  ██║████╗ ████║██╔══██╗██║     ██╔══██╗╚██╗ ██╔╝██╔════╝██╔══██╗\n██║     ██╔██╗ ██║██╔████╔██║██████╔╝██║     ███████║ ╚████╔╝ █████╗  ██████╔╝\n██║     ██║╚██╗██║██║╚██╔╝██║██╔═══╝ ██║     ██╔══██║  ╚██╔╝  ██╔══╝  ██╔══██╗\n╚██████╗██║ ╚████║██║ ╚═╝ ██║██║     ███████╗██║  ██║   ██║   ███████╗██║  ██║\n ╚═════╝╚═╝  ╚═══╝╚═╝     ╚═╝╚═╝     ╚══════╝╚═╝  ╚═╝   ╚═╝   ╚══════╝╚═╝  ╚═╝";
+use crate::branding::OPENING_TITLE as DEFAULT_OPENING_TITLE;
 
 pub fn draw_login(frame: &mut Frame, app: &App) {
     let size = frame.area();
@@ -65,12 +65,12 @@ pub fn draw_login(frame: &mut Frame, app: &App) {
 
     render_qr(frame, app, login_content[1]);
 
-    let left_hint = "F1/F2/F3 切换登录方式  Tab/↑↓ 切换焦点  Enter 确认";
+    let left_hint = "F4 游客进入  F5 B站登录  F1/F2/F3 网易云  Tab/↑↓ 切换焦点  Enter 确认";
     frame.render_widget(
         Paragraph::new(lang_text(
             app,
             left_hint,
-            "F1/F2/F3 switch login mode  Tab/Up/Down switch focus  Enter confirm",
+            "F4 Guest  F5 Bilibili  F1/F2/F3 NetEase  Tab/Up/Down focus  Enter confirm",
         ))
         .style(Style::default().fg(app.theme.color_subtext()))
         .alignment(Alignment::Left),

@@ -53,6 +53,7 @@ impl App {
     }
 
     pub(crate) async fn fullscreen_tick_playback(&mut self) {
+        self.tick_bili_login();
         self.tick_audio().await;
         self.tick_cover_fetch();
         self.tick_lyric_fetch();

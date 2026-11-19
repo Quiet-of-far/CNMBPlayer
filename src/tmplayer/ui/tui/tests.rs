@@ -1522,7 +1522,7 @@ fn general_modal_scrolling_preserves_viewport_and_drawn_hit_rows() {
         render_general_settings_modal(f, f.area(), app, rows)
     });
     let name_row = rows.get(5).expect("focused name remains visible");
-    assert!(compact(&line_text(&buf, name_row.y)).contains("MPRIS服务名称:CNMPlayer"));
+    assert!(compact(&line_text(&buf, name_row.y)).contains("MPRIS服务名称:CNMBPlayer"));
     let scroll = app.general_settings_scroll;
     assert!(scroll > 0);
     let layout = UiLayout {

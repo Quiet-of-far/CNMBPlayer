@@ -74,3 +74,26 @@ fn resize_and_focus_keep_visible_range_deterministic() {
     state.set_viewport(2, false);
     assert_eq!(state.effective_scroll_rows(), 5);
 }
+
+#[test]
+fn bili_search_routes_only_explicit_queries_and_video_links() {
+    use super::{SearchScope, parse_search_input};
+    assert_eq!(
+        parse_search_input("夜曲"),
+        ("夜曲".into(), SearchScope::Mixed)
+    );
+    assert_eq!(
+        parse_search_input("夜曲@bili"),
+        ("夜曲".into(), SearchScope::Bili)
+    );
+    assert_eq!(
+        parse_search_input(" 夜曲@BILI "),
+        ("夜曲".into(), SearchScope::Bili)
+    );
+    assert_eq!(parse_search_input("BV1fE411i74u/").1, SearchScope::Bili);
+    assert_eq!(
+        parse_search_input("https://b23.tv/example").1,
+        SearchScope::Bili
+    );
+    assert_eq!(parse_search_input("夜曲@single").1, SearchScope::Single);
+}

@@ -8,6 +8,9 @@ use serde_json::Value;
 /// 队列与搜索结果只带歌曲 ID 与拼好的显示名（曲目行没有 `ar`/`al` 的 ID），
 /// 所以按需解析一次。
 pub(super) async fn fetch_song_page_refs(mut api: ApiState, song_id: &str) -> SongPageRefs {
+    if super::bili::is_bili(song_id) {
+        return SongPageRefs::default();
+    }
     let Ok(detail) = api.song_detail(song_id).await else {
         return SongPageRefs::default();
     };

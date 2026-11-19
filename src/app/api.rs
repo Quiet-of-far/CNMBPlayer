@@ -167,6 +167,8 @@ impl Drop for CoverGatePermit<'_> {
 #[derive(Clone)]
 pub(crate) struct ApiState {
     client: ApiClient,
+    pub(super) bili: super::bili::BiliClient,
+    pub(super) bili_quality: super::bili::BiliQuality,
     cookie: Option<String>,
     http: Client,
     wake: crate::render::wake::WakeSignal,
@@ -178,6 +180,8 @@ impl ApiState {
 
         Ok(Self {
             client,
+            bili: super::bili::BiliClient::new()?,
+            bili_quality: Default::default(),
             cookie,
             http,
             wake: crate::render::wake::WakeSignal::default(),
@@ -493,6 +497,13 @@ impl ApiState {
         song_id: &str,
         level: &str,
     ) -> Result<AudioDownloadSource> {
+        if super::bili::is_bili(song_id) {
+            return Ok(AudioDownloadSource {
+                url: self.bili.resolve(song_id, self.bili_quality).await?,
+                file_type: "m4a".into(),
+                level: self.bili_quality.key().into(),
+            });
+        }
         if let Ok(response) = self.song_download_url_v1(song_id, level).await
             && let Some(source) = parse_audio_source(&response, level)
         {
@@ -519,6 +530,9 @@ impl ApiState {
         song_id: &str,
         level: &str,
     ) -> Result<String> {
+        if super::bili::is_bili(song_id) {
+            return self.bili.resolve(song_id, self.bili_quality).await;
+        }
         let response = self.song_url_v1(song_id, level).await?;
         if let Some(url) = response
             .body
@@ -542,11 +556,7 @@ impl ApiState {
             return Ok(url.to_string());
         }
 
-        Err(anyhow!(
-            "song stream url not found for id {} at level {}",
-            song_id,
-            level
-        ))
+        Err(anyhow::Error::new(NoAudioSource))
     }
 
     pub(super) async fn vip_info(&mut self) -> Result<ApiResponse> {
@@ -771,6 +781,9 @@ pub(super) fn error_for_status(resp: Response) -> Result<Response> {
     let url = resp.url();
     let reason = status.canonical_reason().unwrap_or_default();
     if status.is_client_error() || status.is_server_error() {
+        if super::bili::is_audio_url(url.as_str()) {
+            bail!("Bilibili audio CDN HTTP {status}");
+        }
         bail!("{url} {status} {reason}");
     } else {
         Ok(resp)
@@ -779,3 +792,12 @@ pub(super) fn error_for_status(resp: Response) -> Result<Response> {
 
 #[cfg(test)]
 mod tests;
+
+#[derive(Debug)]
+pub(super) struct NoAudioSource;
+impl std::fmt::Display for NoAudioSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("No playable NetEase audio source")
+    }
+}
+impl std::error::Error for NoAudioSource {}

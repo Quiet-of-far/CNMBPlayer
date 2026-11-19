@@ -78,6 +78,8 @@ pub struct Config {
     /// 歌词刷新间隔 = 全局帧间隔 × 该倍率（1 = 跟随 `ui_fps`）。
     pub lyric_frame_divisor: u32,
     pub audio_quality: AudioQuality,
+    pub bili_audio_quality: crate::app::bili::BiliQuality,
+    pub bili_fallback: bool,
     /// 下载音频档位，默认值由内嵌配置模板提供。
     pub download_audio_quality: AudioQuality,
     /// None 使用系统音乐目录下的 cnmplayer/，无音乐目录时回退 ~/Music/。
@@ -86,7 +88,7 @@ pub struct Config {
     pub show_hints: bool,
     pub small_window_display: bool,
     pub home_more_recommend: bool,
-    /// MPRIS Identity 模板；留空使用 CNMPlayer，`@play` 替换为当前曲名。
+    /// MPRIS Identity 模板；留空使用 CNMBPlayer，`@play` 替换为当前曲名。
     pub mpris_name: String,
     pub cache: CacheConfig,
     pub keybind_search_box: String,

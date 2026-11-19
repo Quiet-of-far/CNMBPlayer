@@ -5,7 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-const ENV_ASSET_DIR: &str = "CNMPLAYER_ASSET_DIR";
+const ENV_ASSET_DIR: &str = "CNMBPLAYER_ASSET_DIR";
+const LEGACY_ENV_ASSET_DIR: &str = "CNMPLAYER_ASSET_DIR";
 
 pub(crate) const DEFAULT_CONFIG_TOML: &str = include_str!("../../config/default.toml");
 
@@ -32,6 +33,7 @@ const THEME_ZINC_LIGHT_TOML: &str = include_str!("../../themes/shadcn_zinc_light
 
 static ASSET_ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
     std::env::var_os(ENV_ASSET_DIR)
+        .or_else(|| std::env::var_os(LEGACY_ENV_ASSET_DIR))
         .map(PathBuf::from)
         .unwrap_or_else(|| STORAGE.config.clone())
 });

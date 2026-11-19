@@ -227,6 +227,9 @@ async fn fetch_lyrics_from(
 /// settings are display-only and must never gate this path. `Some(empty)` is
 /// confirmed absence from both endpoints; `None` remains eligible for retry.
 pub(super) async fn fetch_lyrics(api: &mut ApiState, song_id: &str) -> Option<Vec<LyricLine>> {
+    if super::bili::is_bili(song_id) {
+        return Some(Vec::new());
+    }
     fetch_lyrics_from(async |new_endpoint| {
         if new_endpoint {
             api.lyric_new(song_id).await

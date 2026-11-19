@@ -387,6 +387,16 @@ fn response_indicates_vip(response: &ApiResponse) -> bool {
 impl App {
     pub(super) async fn handle_login_key(&mut self, key: KeyEvent) {
         match key.code {
+            KeyCode::F(5) => self.open_bili_account(),
+            KeyCode::F(4) => {
+                self.page = Page::Home;
+                self.ensure_local_sidebar();
+                self.try_restore_playback_memory().await;
+                self.set_runtime_status(self.lang_text(
+                    "游客模式：Ctrl+S 输入关键词@bili",
+                    "Guest mode: Ctrl+S to search keywords@bili",
+                ));
+            }
             KeyCode::F(1) => {
                 self.login.set_method(LoginMethod::Qr);
                 self.refresh_qr_login().await;

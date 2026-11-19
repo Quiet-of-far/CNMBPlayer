@@ -387,6 +387,10 @@ impl App {
             return;
         };
 
+        if super::bili::is_bili(&song_id) {
+            self.playback.now_playing_liked = self.local_favorites.contains(&song_id);
+            return;
+        }
         self.sync_like_display(&song_id);
 
         let fut = song_like_check_request(self.api.clone(), song_id.clone());
@@ -413,6 +417,12 @@ impl App {
             return;
         };
 
+        if super::bili::is_bili(&song_id) {
+            if let Err(err) = self.toggle_local_favorite() {
+                self.set_runtime_status(err.to_string());
+            }
+            return;
+        }
         let target = !self.playback.now_playing_liked;
         self.playback.like_machine.set_intent(song_id, target);
         self.playback.now_playing_liked = target;

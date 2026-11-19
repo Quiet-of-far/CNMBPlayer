@@ -144,6 +144,10 @@ impl App {
             return;
         }
 
+        if self.overlay == Some(Overlay::BiliAccount) {
+            self.handle_bili_account_key(key);
+            return;
+        }
         if self.page != Page::Login
             && key.modifiers.contains(KeyModifiers::CONTROL)
             && matches!(key.code, KeyCode::Char('k') | KeyCode::Char('K'))
@@ -246,6 +250,20 @@ impl App {
             return;
         }
 
+        if self.overlay == Some(Overlay::BiliAccount) {
+            if matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
+                && let Some((_, index)) = self
+                    .settings
+                    .item_hits
+                    .iter()
+                    .find(|(rect, _)| rect.contains(mouse.column, mouse.row))
+                    .copied()
+            {
+                self.bili_login.selected = index;
+                self.activate_bili_account_action(index);
+            }
+            return;
+        }
         if self.page == Page::Login || self.page == Page::Loading {
             return;
         }
@@ -434,6 +452,7 @@ impl App {
         self.home_sidebar_section_hits.clear();
         self.home_tile_hits.clear();
         self.playlist_track_hits.clear();
+        self.bili_collections.hits.clear();
         self.playlist_track_download_hits.clear();
         self.author_tile_hits.clear();
         self.search_item_hits.clear();
@@ -590,6 +609,7 @@ impl App {
             Overlay::SettingsDownload => self.handle_settings_download_key(key).await,
             Overlay::SettingsAbout => self.handle_settings_about_key(key),
             Overlay::SearchBox => self.handle_search_box_key(key).await,
+            Overlay::BiliAccount => self.handle_bili_account_key(key),
         }
     }
 
@@ -791,6 +811,16 @@ impl App {
                 }
             }
             Page::Playlist => {
+                if let Some((_, action)) = self
+                    .bili_collections
+                    .hits
+                    .iter()
+                    .find(|(rect, _)| rect.contains(col, row))
+                    .copied()
+                {
+                    self.handle_collection_action(action);
+                    return true;
+                }
                 // 行内下载图标优先于整行命中：命中即下载 / 取消下载，
                 // 且不更新 `last_content_click`（否则 400ms 双击会顺带播放该行）。
                 if let Some(idx) = self
@@ -870,6 +900,9 @@ impl App {
     }
 
     pub(crate) fn close_overlay(&mut self) {
+        if self.overlay == Some(Overlay::BiliAccount) {
+            self.cancel_bili_qr();
+        }
         self.overlay = None;
         self.settings.keybind_rebinding = None;
         self.settings.mpris_name_edit = None;

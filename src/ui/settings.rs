@@ -117,7 +117,13 @@ fn draw_root_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
         format!("{}...", l(app, "按键绑定", "Keybinds")),
         format!("{}...", l(app, "歌词设置", "Lyrics Settings")),
         format!("{}...", l(app, "下载设置", "Download Settings")),
-        l(app, "退出登录", "Logout").to_string(),
+        if app.is_netease_logged_in() {
+            l(app, "退出登录", "Logout")
+        } else {
+            l(app, "登录网易云", "Login to NetEase")
+        }
+        .to_string(),
+        l(app, "B站账号…", "Bilibili account…").into(),
         "about".to_string(),
     ];
 
@@ -133,10 +139,16 @@ fn draw_root_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
 
     // "about" is pinned to the bottom row of the modal; the rest stack from the top.
     let about_idx = items.len().saturating_sub(1);
+    let scroll = app
+        .settings
+        .selected
+        .min(about_idx.saturating_sub(1))
+        .saturating_sub(rows[1].height.saturating_sub(1) as usize);
     let lines: Vec<Line> = items
         .iter()
         .take(about_idx)
         .enumerate()
+        .skip(scroll)
         .map(|(idx, text)| Line::from(Span::styled(format!("  {}", text), item_style(idx))))
         .collect();
 
@@ -144,7 +156,9 @@ fn draw_root_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
         Paragraph::new(lines).style(Style::default().bg(app.theme.color_surface())),
         rows[1],
     );
-    draw_theme_preview(frame, &app.theme, rows[1], theme_label);
+    if scroll == 0 {
+        draw_theme_preview(frame, &app.theme, rows[1], theme_label);
+    }
 
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -156,14 +170,14 @@ fn draw_root_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
     );
 
     // 命中区与渲染同源：可见条目逐行登记，about 固定在最底一行。
-    for idx in 0..about_idx {
-        if idx as u16 >= rows[1].height {
+    for idx in scroll..about_idx {
+        if (idx - scroll) as u16 >= rows[1].height {
             break;
         }
         app.push_settings_item_hit(
             HitRect {
                 x: rows[1].x,
-                y: rows[1].y + idx as u16,
+                y: rows[1].y + (idx - scroll) as u16,
                 width: rows[1].width,
                 height: 1,
             },
@@ -258,7 +272,7 @@ fn draw_general_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
                     text_edit_spans(edit, &name_prefix, avail, style, text_color, buff, surface)
                 } else {
                     let name = if app.config.mpris_name.trim().is_empty() {
-                        "CNMPlayer"
+                        crate::branding::APP_NAME
                     } else {
                         &app.config.mpris_name
                     };
@@ -387,6 +401,23 @@ fn draw_playback_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
             l(app, "播放记忆", "Playback Memory"),
             on_off(app, app.config.playback_memory)
         ),
+        format!(
+            "{}: {}",
+            l(app, "B站音质", "Bilibili quality"),
+            match app.config.bili_audio_quality {
+                crate::app::bili::BiliQuality::Highest => l(app, "最高可用", "Highest available"),
+                q => q.key(),
+            }
+        ),
+        format!(
+            "{}: {}",
+            l(
+                app,
+                "网易云无音源时使用B站",
+                "Bilibili fallback for NetEase"
+            ),
+            on_off(app, app.config.bili_fallback)
+        ),
     ];
 
     let lines: Vec<Line> = items
@@ -403,8 +434,14 @@ fn draw_playback_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
             Line::from(Span::styled(format!("  {}", text), style))
         })
         .collect();
+    let scroll = app
+        .settings
+        .playback_selected
+        .saturating_sub(rows[1].height.saturating_sub(1) as usize);
     frame.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(app.theme.color_surface())),
+        Paragraph::new(lines)
+            .scroll((scroll as u16, 0))
+            .style(Style::default().bg(app.theme.color_surface())),
         rows[1],
     );
 
@@ -414,14 +451,14 @@ fn draw_playback_settings(frame: &mut Frame, app: &mut App, inner: Rect) {
     );
 
     // 命中区：与上面的渲染同源的逐行排布（放不下的行不登记）。
-    for idx in 0..items.len() {
-        if idx as u16 >= rows[1].height {
+    for idx in scroll..items.len() {
+        if (idx - scroll) as u16 >= rows[1].height {
             break;
         }
         app.push_settings_item_hit(
             HitRect {
                 x: rows[1].x,
-                y: rows[1].y + idx as u16,
+                y: rows[1].y + (idx - scroll) as u16,
                 width: rows[1].width,
                 height: 1,
             },

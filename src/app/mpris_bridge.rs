@@ -78,7 +78,7 @@ mod imp {
                 {
                     log::warn!("mpris cache initialization task panicked");
                 }
-                let player = match Player::builder("cnmplayer")
+                let player = match Player::builder("cnmbplayer")
                     .identity(identity.as_str())
                     .can_play(true)
                     .can_pause(true)
@@ -234,10 +234,13 @@ mod imp {
         }
 
         if !track.song_id.trim().is_empty() {
-            metadata.set_url(Some(format!(
-                "https://music.163.com/#/song?id={}",
-                track.song_id
-            )));
+            metadata.set_url(Some(
+                if let Ok((bv, _)) = crate::app::bili::parse_id(&track.song_id) {
+                    format!("https://www.bilibili.com/video/{bv}/")
+                } else {
+                    format!("https://music.163.com/#/song?id={}", track.song_id)
+                },
+            ));
             metadata.set_comment(Some([format!("song_id={}", track.song_id)]));
         }
 

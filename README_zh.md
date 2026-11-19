@@ -1,4 +1,4 @@
-<h1 align="center"><img src="logo.svg"/></h1>
+<h1 align="center">CNMBPlayer</h1>
 
 <p align="center">
 	<a href="README.md">English</a>
@@ -7,7 +7,7 @@
 </p>
 
 <p align="center" style="color:gray;">
-	基于 Rust 的网易云音乐 TUI 客户端，内置全屏播放页。
+	基于 Rust 的网易云音乐与 B 站音频 TUI 播放器，内置全屏播放页。
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## 项目概述
 
-CNMPlayer（Customized Netease Music Player）是一个运行在终端中的网易云音乐客户端。
+CNMBPlayer 是一个运行在终端中的网易云音乐与 B 站音频播放器，基于 CNMPlayer 扩展。
 同一个进程里有两套界面：
 
 - **主程序界面**：登录、首页推荐、歌单 / 作者 / 搜索页、可滑出的侧边栏，以及底部 5 行的折叠播放栏；
@@ -32,7 +32,7 @@ CNMPlayer（Customized Netease Music Player）是一个运行在终端中的网�
 
 播放本身由主程序负责：带本地缓存的流式播放、播放记忆、私人漫游、按 VIP 权限裁剪的音质，以及由其它界面绘制的可视化。
 
-> CNMPlayer 是非官方客户端；音乐内容版权归原权利人所有，播放缓存与下载仅供个人离线使用。使用前请先读 [DISCLAIMER_zh.md](DISCLAIMER_zh.md)。
+> CNMBPlayer 是非官方客户端；音乐内容版权归原权利人所有，播放缓存与下载仅供个人离线使用。使用前请先读 [DISCLAIMER_zh.md](DISCLAIMER_zh.md)。
 
 ## 应用截图
 
@@ -102,7 +102,25 @@ CNMPlayer（Customized Netease Music Player）是一个运行在终端中的网�
 - 收藏 / 取消收藏：全屏页与折叠播放栏都可操作
 - 循环模式：顺序 → 随机 → 列表循环 → 单曲循环
 - 歌单播放进入已加载列表最后三首时预取下一页；到达尚未完成的分页边界时会等待续页，不会提前结束或回卷
-- Linux 媒体控制（MPRIS，总线后缀 `cnmplayer`），包含元数据与封面
+- Linux 媒体控制（MPRIS，总线后缀 `cnmbplayer`），包含元数据与封面
+
+### B 站音频
+
+- 登录页按 `F4` 游客进入，无需网易云账号；按 `F5` 可用哔哩哔哩 App 扫码登录。主界面设置中的「B站账号」也能登录、换号和退出；「登录网易云」可单独返回网易云登录页。
+- `Ctrl+S` 搜索 `关键词@bili`，或直接输入 BV/AV 号、B 站视频链接、`b23.tv` 短链接；普通关键词仍仅搜索网易云。
+- B 站搜索结果按 `Enter`：单 P 直接播放，多 P 展开列表，选中某 P 后连续播放后续分 P；视频链接的 `?p=N` 会定位对应 P。
+- 搜索结果和曲目列表按 `Ctrl+J` 加入当前队列。多 P 搜索结果先展开，再选择需要加入的 P；支持与网易云曲目混排。
+- 当前 B 站曲目的爱心用于本地收藏；首页侧栏 `P` →「本地收藏」打开。收藏保存在资产目录的 `bili/favorites.json`，按 BV + CID 区分分 P，不同步到 B 站账号。
+- 播放设置增加独立的 B 站音质：`highest`（最高可用，默认）、`192k`、`132k`、`64k`；改变设置只影响下次播放或下载。未登录时使用游客身份，登录后搜索、取流和下载使用 B 站会话；仍不调用 yt-dlp。
+- 「网易云无音源时使用B站」默认关闭。开启后，无可用网易云音源时按标题、作者检索，并按标题与时长筛选自动替代；网络错误不触发替代。匹配不到允许跳过，连续失败最多尝试五首，不因单曲循环反复重试失败曲目。
+- B 站曲目沿用播放记忆、磁盘缓存、进度跳转、EQ、可视化和下载。下载保留 `.m4a`，写入标题、UP 主与可获取的封面；不转码。B 站原生曲目不自动匹配歌词，网易云替代保留原曲元数据与歌词，可能不同步。
+- 扫码面板显示等待扫码、手机确认和二维码过期状态，`R` / `F5` 刷新，`Esc` 取消或返回；终端过小时会提示扩大窗口，不截断二维码。扫码确认后验证账号，保存成功才完成登录。
+- B 站登录凭据独立保存在资产目录的 `auth/bilibili.toml`（Linux 权限 `0600`），重启自动恢复和校验。B 站和网易云账号可同时登录；退出其中一个不会退出另一个。确认 B 站会话失效时提示重新扫码并恢复游客模式；网络超时保留凭据。退出 B 站账号不清空本地收藏、队列、播放记忆或缓存。
+- 支持 UP 主的多视频合集（UGC season）：在搜索框粘贴 `https://space.bilibili.com/<mid>/lists/<season_id>?type=season`、旧版 `channel/collectiondetail?sid=...` 或 `medialist/play/...?...business=space_collection&business_id=...` 链接；合集短链接也可解析。打开成员视频后，可点击「打开合集」或按 `Ctrl+G`。
+- 合集在后台读取完整成员与分 P，按「合集视频顺序 → 视频内部 P 顺序」展开；失效或无权限视频会提示并跳过。网络错误和不完整分页会报错，避免把不完整列表当成完整合集；加载中按 `Esc` 取消。
+- 合集页 `Enter` 从当前音轨连续播放，`Ctrl+J` 加入单曲，`Ctrl+Shift+J` 将整个合集追加到当前混合队列，`Ctrl+L` 收藏/取消收藏整个合集，`Ctrl+R` 刷新。页面工具栏也提供对应鼠标按钮。
+- 合集作为独立条目收藏，首页侧栏显示「合集 · 标题」。合集收藏保存在资产目录的 `bili/collections.json`，打开时重新读取成员；刷新不改变正在播放的队列。原来的逐曲收藏保持独立。播放记忆保存展开后的队列，缓存、音质和逐曲下载复用现有功能。
+- 支持普通视频音轨和 UGC 合集，不包括 `au` 音频区、UP 主页面、旧式 series 视频列表、收藏夹导入或排行榜。
 
 ### 下载
 
@@ -123,7 +141,7 @@ CNMPlayer（Customized Netease Music Player）是一个运行在终端中的网�
 - PCM 抽头仅在可见的可视化需要时运行，LUFS 仅在窄窗音量条显示时计量；播放中切换可视化、缩放窗口或进出全屏会即时更新需求，无需重播歌曲。
 - 十段 EQ 全平时直接旁路滤波，不影响仍有需求的可视化与 LUFS；播放中改 EQ 在完整音频帧边界生效，无需重播，恢复全平会清除旧滤波状态。
 
-`bars` 与迷你频谱分析的是 CNMPlayer 自己解码的播放 PCM，抽头位于十段 EQ 之后、播放音量之前——不采集麦克风、系统输出或其它应用的声音。频谱按 [Cava](https://github.com/karlstav/cava) 的 [`6d43df3b2c7882122585c02c064b20009842a6f8`](https://github.com/karlstav/cava/tree/6d43df3b2c7882122585c02c064b20009842a6f8) 提交忠实移植为 Rust，FFT 后端为纯 Rust 实现（`realfft`）。归属与完整许可条款见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+`bars` 与迷你频谱分析的是 CNMBPlayer 自己解码的播放 PCM，抽头位于十段 EQ 之后、播放音量之前——不采集麦克风、系统输出或其它应用的声音。频谱按 [Cava](https://github.com/karlstav/cava) 的 [`6d43df3b2c7882122585c02c064b20009842a6f8`](https://github.com/karlstav/cava/tree/6d43df3b2c7882122585c02c064b20009842a6f8) 提交忠实移植为 Rust，FFT 后端为纯 Rust 实现（`realfft`）。归属与完整许可条款见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ### 小窗口模式
 
@@ -149,6 +167,22 @@ CNMPlayer（Customized Netease Music Player）是一个运行在终端中的网�
 - about 弹窗含盲文形象画，里面还藏了一个彩蛋（`easter-egg` cargo feature，默认编入，可用 `--no-default-features` 剔除）
 
 ## 安装
+
+### 安装当前工作区版本
+
+在本项目根目录执行：
+
+```bash
+cargo install --path . --locked --force
+~/.cargo/bin/cnmbplayer --version
+~/.cargo/bin/cnmbplayer
+```
+
+可执行文件名为 `cnmbplayer`，界面名称为 `CNMBPlayer`。若希望直接运行命令，在终端执行 `export PATH="$HOME/.cargo/bin:$PATH"`；使用完整路径可避免启动系统安装的旧版 `cnmplayer`。
+
+配置、登录凭据、缓存和默认下载目录沿用原来的 `cnmplayer` 目录。可通过 `CNMBPLAYER_ASSET_DIR` 指定资产目录，旧的 `CNMPLAYER_ASSET_DIR` 仍兼容；两项同时存在时新名称优先。
+
+以下 AUR 和预编译下载链接属于上游 CNMPlayer，不能用于获取本工作区尚未发布的 B 站扩展与更名版本。
 
 ### Arch Linux（AUR）
 
@@ -177,10 +211,8 @@ tar -xJf CNMPlayer_vX.Y.Z_linux_amd64.tar.xz
 ### 从源码构建
 
 ```bash
-git clone https://github.com/professor-lee/CNMPlayer.git
-cd CNMPlayer
 cargo build --release
-./target/release/cnmplayer
+./target/release/cnmbplayer
 ```
 
 Debian/Ubuntu 上的构建依赖（与 CI 使用的列表一致）：
@@ -201,13 +233,15 @@ sudo apt install -y build-essential cmake pkg-config \
 ## 首次运行与资源目录
 
 首次运行时，程序会在系统配置目录下创建资产目录；Linux 上通常是 `~/.config/cnmplayer`。
-如果设置了 `CNMPLAYER_ASSET_DIR`，则会改用该目录作为资产根目录。
+如果设置了 `CNMBPLAYER_ASSET_DIR`（兼容旧的 `CNMPLAYER_ASSET_DIR`），则会改用该目录作为资产根目录。
 
 该目录下会有（随使用逐步生成）：
 
 - `config/default.toml`：程序、播放、快捷键与缓存配置
 - `themes/*.toml`：主题文件（key 取文件内 `name` 字段，缺省时取文件名）；额外丢进来的 `.toml` 会自动变为可选
-- `auth/session.toml`：持久化登录 cookie
+- `auth/session.toml`：持久化网易云登录 cookie
+- `auth/bilibili.toml`：独立的 B 站扫码登录会话（仅登录后生成）
+- `bili/collections.json`：本地收藏的 B 站合集入口
 - `playback/session.toml`：播放记忆的队列（`playback_memory` 开启时写入）
 - `private_roam/session.toml`：私人漫游列表、最后播放位置与缓存封面
 
@@ -241,7 +275,7 @@ sudo apt install -y build-essential cmake pkg-config \
 | `lyric_frame_divisor` | `2` | 歌词动画采样倍率（基于 `ui_fps`，1–8）；不改变重绘频率 |
 | `small_window_display` | `true` | 终端过小时启用紧凑布局 |
 | `home_more_recommend` | `false` | 首页在三块固定磁贴之外展开更多推荐 |
-| `mpris_name` | `""` | 通用设置 → MPRIS服务名称：支持纯文本及 `@play`（当前曲名，暂停保留）；留空或无当前曲名时使用 `CNMPlayer` |
+| `mpris_name` | `""` | 通用设置 → MPRIS服务名称：支持纯文本及 `@play`（当前曲名，暂停保留）；留空或无当前曲名时使用 `CNMBPlayer` |
 | `default_opening_title` | `""` | 替换登录页与加载页的 ASCII 标题，支持 `\n` |
 | `audio_quality` | `exhigh` | `standard`、`higher`、`exhigh`、`lossless`、`hires`、`jyeffect`、`sky`、`dolby`、`jymaster`；非 VIP 账号会被限制到 `exhigh` |
 | `download_audio_quality` | `exhigh` | 下载音质：与 `audio_quality` 同一套可选值，同样按 VIP 权限放开 |
@@ -309,7 +343,7 @@ sudo apt install -y build-essential cmake pkg-config \
 
 登录页：
 
-- `F1` 刷新二维码，`F2` 账号登录，`F3` 手机号登录
+- `F1` 刷新网易云二维码，`F2` 账号登录，`F3` 手机号登录；`F4` 游客进入，`F5` B 站扫码登录
 - `Tab` / `Down` 下一个字段，`Shift+Tab` / `Up` 上一个字段，`Enter` 确认或提交
 - 用户名 / 密码输入框未聚焦时 `Q` 退出
 
@@ -343,7 +377,7 @@ sudo apt install -y build-essential cmake pkg-config \
 
 ## 注意事项
 
-- 没有命令行参数。可用的环境变量是 `CNMPLAYER_ASSET_DIR`（资产根目录）与 `COLORTERM` / `TERM`（颜色能力探测）。
+- `--version` / `-V` 输出应用名称与版本后退出；无参数启动 TUI。可用的环境变量是 `CNMBPLAYER_ASSET_DIR`（资产根目录，兼容 `CNMPLAYER_ASSET_DIR`）与 `COLORTERM` / `TERM`（颜色能力探测）。
 - 预编译产物与 AUR 包只提供 Linux `amd64` 与 `aarch64`；MPRIS 同样仅 Linux 可用。
 - API 回包与封面下载从响应头到完整 body 共用 30 秒 deadline；音频 body 不设整首下载总时限，仍可协作式取消。
 - 封面不会回退到 ASCII 字符画：加载阶段最多显示临时 halfblock 预览，无封面或失败时保持空白。
@@ -384,7 +418,7 @@ CI（`ci.yml`）会在 stable 上执行默认特性和 `--no-default-features` �
 
 ## 许可证
 
-CNMPlayer 采用 [AGPL-3.0-only](LICENSE) 许可证。
+CNMBPlayer 采用 [AGPL-3.0-only](LICENSE) 许可证。
 
 vendored 代码、改写算法与 FFT 依赖的第三方归属和许可证声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，预编译发布包也包含该文件。
 

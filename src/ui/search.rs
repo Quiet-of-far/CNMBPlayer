@@ -383,11 +383,26 @@ fn render_search_row(
         style
     };
 
-    let right = app.search.results()[item_idx]
-        .kind
-        .tag()
-        .map(str::to_string)
-        .unwrap_or_else(|| app.search.results()[item_idx].right_label.clone());
+    let item = &app.search.results()[item_idx];
+    let right = if item
+        .playlist_id
+        .as_deref()
+        .is_some_and(|id| id.starts_with("bili-video:"))
+    {
+        format!(
+            "{} · {}",
+            item.right_label,
+            match app.config.language {
+                Language::Zh => "视频",
+                Language::En => "video",
+            }
+        )
+    } else {
+        item.kind
+            .tag()
+            .map(str::to_string)
+            .unwrap_or_else(|| item.right_label.clone())
+    };
     let left = format!(
         "{:02}. {}",
         ordinal,

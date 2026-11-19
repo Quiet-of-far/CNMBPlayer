@@ -1,4 +1,4 @@
-<h1 align="center"><img src="logo.svg"/></h1>
+<h1 align="center">CNMBPlayer</h1>
 
 <p align="center">
 	<a href="README.md">English</a>
@@ -24,7 +24,7 @@
 
 ## Project Overview
 
-CNMPlayer (Customized NetEase Music Player) is a NetEase Cloud Music client that runs in the terminal.
+CNMBPlayer is a terminal player for NetEase Cloud Music and Bilibili audio, extended from CNMPlayer.
 A single process carries two UIs:
 
 - the **host UI** — login, home recommendations, playlist / artist / search pages, a sliding sidebar and a five-row collapsed player bar;
@@ -32,7 +32,7 @@ A single process carries two UIs:
 
 Playback belongs to the host: streaming with a local cache, queue memory, private roam, VIP-aware audio quality and the visualization modes that the other UI draws.
 
-> CNMPlayer is an unofficial client; music copyright belongs to the rights holders, and the cache / download features are for personal offline use only. Read [DISCLAIMER.md](DISCLAIMER.md) before use.
+> CNMBPlayer is an unofficial client; music copyright belongs to the rights holders, and the cache / download features are for personal offline use only. Read [DISCLAIMER.md](DISCLAIMER.md) before use.
 
 ## Screenshots
 
@@ -102,7 +102,7 @@ Artists and playlists are capped at the 5 most relevant hits and never paginate;
 - Like / unlike from the fullscreen page and from the collapsed player bar
 - Repeat modes: sequence → shuffle → loop all → loop one
 - Playlist playback prefetches the next page when entering the last three loaded tracks, and waits for an unfinished page instead of stopping or wrapping early
-- Linux media control (MPRIS, bus suffix `cnmplayer`) with metadata and cover art
+- Linux media control (MPRIS, bus suffix `cnmbplayer`) with metadata and cover art
 
 ### Downloads
 
@@ -123,7 +123,7 @@ Artists and playlists are capped at the 5 most relevant hits and never paginate;
 - PCM tapping runs only while a visible visualizer needs it; LUFS metering runs only in the narrow small window. Changing visualization modes, resizing or entering/leaving fullscreen updates these consumers during playback without restarting the track.
 - A flat 10-band EQ bypasses filtering without disabling any requested visualization or LUFS consumer. EQ changes apply at complete audio-frame boundaries without restarting playback; returning to flat clears the old filter history.
 
-Bars and the mini spectrum analyze CNMPlayer's own decoded playback PCM, tapped after the 10-band EQ and before the playback volume — not the microphone, the system output or other applications. The spectrum is a faithful Rust port of [Cava](https://github.com/karlstav/cava)'s algorithm at commit [`6d43df3b2c7882122585c02c064b20009842a6f8`](https://github.com/karlstav/cava/tree/6d43df3b2c7882122585c02c064b20009842a6f8), and its FFT backend is pure Rust (`realfft`). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and full license terms.
+Bars and the mini spectrum analyze CNMBPlayer's own decoded playback PCM, tapped after the 10-band EQ and before the playback volume — not the microphone, the system output or other applications. The spectrum is a faithful Rust port of [Cava](https://github.com/karlstav/cava)'s algorithm at commit [`6d43df3b2c7882122585c02c064b20009842a6f8`](https://github.com/karlstav/cava/tree/6d43df3b2c7882122585c02c064b20009842a6f8), and its FFT backend is pure Rust (`realfft`). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and full license terms.
 
 ### Small window mode
 
@@ -149,6 +149,22 @@ Entering the mode closes the sidebar and any open overlay. Settings, the search 
 - About modal with braille art, and a hidden easter egg inside it (the `easter-egg` cargo feature, compiled in by default and removable with `--no-default-features`)
 
 ## Installation
+
+### Install this working copy
+
+Run from the project root:
+
+```bash
+cargo install --path . --locked --force
+~/.cargo/bin/cnmbplayer --version
+~/.cargo/bin/cnmbplayer
+```
+
+The executable is `cnmbplayer` and the displayed name is `CNMBPlayer`. Use the full path to distinguish it from a system-installed `cnmplayer`, or add Cargo’s binary directory with `export PATH="$HOME/.cargo/bin:$PATH"`.
+
+Existing configuration, login sessions, caches and download directories remain in the legacy `cnmplayer` locations. `CNMBPLAYER_ASSET_DIR` overrides the asset root; the old `CNMPLAYER_ASSET_DIR` remains supported, with the new name taking precedence.
+
+The AUR and prebuilt links below belong to upstream CNMPlayer and do not provide this working copy’s unpublished Bilibili additions or renamed executable.
 
 ### Arch Linux (AUR)
 
@@ -177,10 +193,8 @@ tar -xJf CNMPlayer_vX.Y.Z_linux_amd64.tar.xz
 ### Build from source
 
 ```bash
-git clone https://github.com/professor-lee/CNMPlayer.git
-cd CNMPlayer
 cargo build --release
-./target/release/cnmplayer
+./target/release/cnmbplayer
 ```
 
 Build dependencies on Debian/Ubuntu (the same list is used by CI):
@@ -201,7 +215,7 @@ sudo apt install -y build-essential cmake pkg-config \
 ## First Run and Asset Root
 
 On first run the app creates an asset directory under your OS config directory; on Linux this is usually `~/.config/cnmplayer`.
-If `CNMPLAYER_ASSET_DIR` is set, that directory becomes the asset root instead.
+If `CNMBPLAYER_ASSET_DIR` (or legacy `CNMPLAYER_ASSET_DIR`) is set, that directory becomes the asset root instead.
 
 The root holds (files appear as you use the app):
 
@@ -241,7 +255,7 @@ The repository's `config/default.toml` is embedded at build time and is the sing
 | `lyric_frame_divisor` | `2` | Lyric animation sampling divisor on top of `ui_fps` (1–8); does not change the redraw rate |
 | `small_window_display` | `true` | Compact layouts for small terminals |
 | `home_more_recommend` | `false` | Expand the home page beyond the three pinned tiles |
-| `mpris_name` | `""` | General Settings → MPRIS Service Name: plain text or `@play` for the current title (retained while paused); empty input or no current title uses `CNMPlayer` |
+| `mpris_name` | `""` | General Settings → MPRIS Service Name: plain text or `@play` for the current title (retained while paused); empty input or no current title uses `CNMBPlayer` |
 | `default_opening_title` | `""` | Replaces the ASCII banner on the login and loading pages; supports `\n` |
 | `audio_quality` | `exhigh` | `standard`, `higher`, `exhigh`, `lossless`, `hires`, `jyeffect`, `sky`, `dolby`, `jymaster`; clamped to `exhigh` without VIP |
 | `download_audio_quality` | `exhigh` | Download quality: same option set as `audio_quality`, VIP-aware as well |
@@ -343,7 +357,7 @@ Fullscreen page:
 
 ## Notes
 
-- There are no command line flags. The environment variables are `CNMPLAYER_ASSET_DIR` (asset root) and `COLORTERM` / `TERM` (color capability detection).
+- `--version` / `-V` prints the application name and version; launch without arguments for the TUI. Environment variables include `CNMBPLAYER_ASSET_DIR` (asset root; legacy `CNMPLAYER_ASSET_DIR` is supported) and `COLORTERM` / `TERM` (color capability detection).
 - Prebuilt artifacts and AUR packages are produced for Linux `amd64` and `aarch64` only. MPRIS is Linux-only as well.
 - API responses and cover downloads have a 30-second deadline covering headers and the complete body; slow audio bodies stay cooperatively cancellable instead of imposing a total song-download deadline.
 - Cover art never falls back to ASCII art: at most a transient halfblock preview is shown while loading, and missing or failed artwork stays blank.
@@ -384,7 +398,7 @@ The full disclaimer — unofficial client, music copyright, personal-use-only ca
 
 ## License
 
-CNMPlayer is licensed under [AGPL-3.0-only](LICENSE).
+CNMBPlayer is licensed under [AGPL-3.0-only](LICENSE).
 
 Third-party attributions and license notices for vendored code, adapted algorithms and the FFT dependencies are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is also included in the prebuilt release archives.
 
@@ -394,3 +408,19 @@ See [CITATION.cff](CITATION.cff) for the standard citation metadata and upstream
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/image?repos=professor-lee/CNMPlayer&type=date&legend=top-left)](https://www.star-history.com/?repos=professor-lee%2FCNMPlayer&type=date&legend=top-left)
+
+
+## Bilibili audio
+
+Press `F4` on the login screen for guest mode. Search `keywords@bili` or paste a BV/AV ID, video URL or `b23.tv` link into `Ctrl+S`; ordinary keywords still search NetEase only. Enter plays a single-part video or opens its parts. `Ctrl+J` adds a song/part to the current queue, including mixed NetEase/Bilibili queues. The heart stores Bilibili parts in local favorites, available from the home sidebar.
+
+Playback settings provide independent Bilibili quality (`highest`, `192k`, `132k`, `64k`) and an opt-in automatic Bilibili replacement when NetEase returns no playable source. Matching uses title and duration; network errors do not trigger replacement. Guest failures report errors; yt-dlp fallback is not used. Existing playback memory, cache, EQ, visualization and downloads apply; downloads keep `.m4a` without transcoding. Native Bilibili tracks have no automatic lyrics. Replacement audio retains NetEase metadata/lyrics and may differ in timing.
+
+Only ordinary video audio is supported. See [Chinese usage details](README_zh.md#b-站音频).
+
+Press `F5` on the login screen, or open Settings → Bilibili account, to sign in with the Bilibili app. The QR panel supports refresh (`R`/`F5`), confirmation status, expiry and cancellation (`Esc`). Account cookies are saved separately in `auth/bilibili.toml` (Linux mode `0600`) and restored on startup. Signed-in sessions apply to existing search, playback and downloads; NetEase and Bilibili remain independent. Confirmed expiry returns to guest mode; network errors preserve credentials. Signing out preserves local favorites, queues, playback memory and caches. No manual cookie import, cloud favorites or additional quality tiers are added.
+
+
+Bilibili UGC collections (multiple videos) are supported via space collection URLs, legacy collection-detail URLs, medialist collection links and short links. A member video exposes **Open collection** (`Ctrl+G`). Members expand in collection order, followed by each video’s part order; unavailable members are reported and skipped. Loading runs in the background and `Esc` cancels it.
+
+On a collection page: `Enter` plays from the selected part, `Ctrl+J` queues one part, `Ctrl+Shift+J` queues the entire collection, `Ctrl+L` toggles a whole-collection local favorite, and `Ctrl+R` refreshes membership. Toolbar buttons support the same actions. Saved collections appear separately in the home sidebar and persist in `bili/collections.json`; opening one refreshes its members without replacing an existing playing queue. Playback memory saves the expanded tracks. Existing cache, quality and individual downloads apply. Legacy Bilibili series lists and collection-wide batch downloads are outside this feature.

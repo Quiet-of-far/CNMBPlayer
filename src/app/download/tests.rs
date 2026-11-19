@@ -320,3 +320,51 @@ fn null_path_disables_downloads() {
     assert_eq!(resolve_download_root(Some("Null")), None);
     assert_eq!(resolve_download_root(Some("null")), None);
 }
+
+#[compio::test]
+#[ignore = "Requires live Bilibili guest audio"]
+async fn live_bili_m4a_download() {
+    use lofty::file::TaggedFileExt;
+    use lofty::tag::Accessor;
+    let mut api = ApiState::new(None, cyper::Client::builder().build().unwrap()).unwrap();
+    let tracks = api.bili.video("BV1fE411i74u").await.unwrap();
+    let root = std::env::temp_dir().join(format!("cnmplayer-bili-download-{}", std::process::id()));
+    struct Cleanup(PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(root.clone());
+    let t = &tracks[0];
+    let request = DownloadRequest {
+        song_id: t.id.clone(),
+        title: t.title.clone(),
+        artist: t.artist.clone(),
+        album: t.album.clone(),
+        level: AudioQuality::Exhigh,
+        target: DownloadTarget {
+            dir: root,
+            base: "bili-smoke".into(),
+        },
+    };
+    let outcome = super::download_task(&mut api, request, &super::JobShared::default())
+        .await
+        .unwrap();
+    assert_eq!(outcome.file_type, "m4a");
+    assert!(outcome.tag_error.is_none(), "{:?}", outcome.tag_error);
+    let tagged = lofty::read_from_path(&outcome.path).unwrap();
+    let tag = tagged.primary_tag().unwrap();
+    assert_eq!(tag.title().as_deref(), Some(t.title.as_str()));
+    assert_eq!(tag.artist().as_deref(), Some(t.artist.as_str()));
+    assert!(!tag.pictures().is_empty());
+    let data = std::fs::read(&outcome.path).unwrap();
+    assert_eq!(
+        rodio::Decoder::new(std::io::Cursor::new(data))
+            .unwrap()
+            .take(96000)
+            .count(),
+        96000
+    );
+    eprintln!("Downloaded m4a with title, artist, cover; decoded 96000 samples");
+}

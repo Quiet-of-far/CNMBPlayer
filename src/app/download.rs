@@ -33,7 +33,7 @@ const DOWNLOAD_DIR_NAME: &str = "cnmplayer";
 pub(crate) const DOWNLOAD_PATH_NULL: &str = "Null";
 
 /// 认识这两种载荷（`type` 字段只会有这两个值；网易云的九个档位都落在这两容器里）。
-const AUDIO_EXTENSIONS: [&str; 2] = ["mp3", "flac"];
+const AUDIO_EXTENSIONS: [&str; 3] = ["mp3", "flac", "m4a"];
 
 /// 取消标志的轮询间隔（读取流时的超时切片）。
 const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -396,6 +396,7 @@ impl DownloadRowCache {
 /// 队列消息：一次下载请求 + 它的结果槽。
 #[derive(Clone)]
 struct DownloadMessage {
+    bili_quality: super::bili::BiliQuality,
     request: DownloadRequest,
     shared: Arc<JobShared>,
 }
@@ -483,7 +484,11 @@ impl DownloadManager {
         };
         // Dispatch is synchronous on this reactor: publish the job/version only
         // after successful queue admission. Failure leaves no permanent busy slot.
-        self.dispatch(DownloadMessage { request, shared })?;
+        self.dispatch(DownloadMessage {
+            request,
+            shared,
+            bili_quality: api.bili_quality,
+        })?;
         self.jobs.insert(song_id, job);
         self.disk_cache.remove(&key);
         self.bump_version();
@@ -722,7 +727,12 @@ impl DownloadManager {
 /// 队列里的下一个紧接着开始。
 async fn loop_downloads(mut rx: UnboundedReceiver<DownloadMessage>, mut api: ApiState) {
     while let Ok(message) = rx.try_recv() {
-        let DownloadMessage { request, shared } = message;
+        let DownloadMessage {
+            request,
+            shared,
+            bili_quality,
+        } = message;
+        api.bili_quality = bili_quality;
         if shared.cancelled.load(Ordering::SeqCst) {
             *shared.outcome.lock() = Some(Err(TaskError::Cancelled));
             continue;
@@ -822,11 +832,22 @@ async fn stream_to_file(
     part_path: &Path,
     shared: &JobShared,
 ) -> Result<(), TaskError> {
-    let mut request = match api.http_client().get(url) {
+    let bili = super::bili::is_audio_url(url);
+    let mut request = match (if bili {
+        api.bili.http()
+    } else {
+        api.http_client()
+    })
+    .get(url)
+    {
         Ok(request) => request,
         Err(err) => return Err(TaskError::Failed(err.to_string())),
     };
-    if let Some(cookie) = api.session_cookie() {
+    if bili {
+        request = request
+            .header("Referer", super::bili::REFERER)
+            .map_err(|_| TaskError::Failed("Invalid Bilibili Referer".into()))?;
+    } else if let Some(cookie) = api.session_cookie() {
         request = match request.header("Cookie", cookie) {
             Ok(request) => request,
             Err(err) => return Err(TaskError::Failed(err.to_string())),
@@ -971,6 +992,14 @@ async fn fetch_song_metadata(api: &ApiState, request: &DownloadRequest) -> SongM
         date: None,
     };
 
+    if super::bili::is_bili(&request.song_id) {
+        if let Ok((bv, _)) = super::bili::parse_id(&request.song_id)
+            && let Ok(tracks) = api.bili.video(bv).await
+        {
+            metadata.album_cover_url = tracks.first().and_then(|t| t.cover_url.clone());
+        }
+        return metadata;
+    }
     let mut api = api.clone();
     let Ok(response) = api.song_detail(&request.song_id).await else {
         return metadata;
@@ -1023,6 +1052,9 @@ async fn fetch_song_metadata(api: &ApiState, request: &DownloadRequest) -> SongM
 
 /// 歌词：拿不到（纯音乐）就返回 `None`，不写空标签。
 async fn fetch_lyrics(api: &ApiState, song_id: &str) -> Option<String> {
+    if super::bili::is_bili(song_id) {
+        return None;
+    }
     let mut api = api.clone();
     let read_lrc = |response: ncm_api::request::ApiResponse| {
         response
@@ -1051,6 +1083,7 @@ async fn fetch_lyrics(api: &ApiState, song_id: &str) -> Option<String> {
 fn normalize_extension(file_type: &str) -> &'static str {
     match file_type.trim().to_ascii_lowercase().as_str() {
         "flac" => "flac",
+        "m4a" => "m4a",
         _ => "mp3",
     }
 }
@@ -1070,6 +1103,7 @@ fn write_tags_blocking(
     // The temporary filename ends in `.part`; use the downloaded container explicitly.
     let tag_type = match extension {
         "flac" => TagType::VorbisComments,
+        "m4a" => TagType::Mp4Ilst,
         _ => TagType::Id3v2,
     };
 

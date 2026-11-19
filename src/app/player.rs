@@ -318,7 +318,8 @@ impl AudioPlayer {
 
     pub(super) fn cached_song_path(&self, song_id: &str, quality_level: &str) -> PathBuf {
         let quality = sanitize_cache_key(quality_level);
-        let name = format!("{song_id}__{quality}.audio");
+        let id = song_id.replace(':', "_");
+        let name = format!("{id}__{quality}.audio");
         self.cache_dir.join(name)
     }
 

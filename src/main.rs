@@ -1,4 +1,5 @@
 mod app;
+mod branding;
 mod data;
 mod lyrics;
 mod render;
@@ -263,6 +264,7 @@ pub struct Storage {
 }
 
 fn try_get_storage() -> Option<Storage> {
+    // Keep existing user data across the executable rename.
     let app = "cnmplayer";
     let base = BaseDirs::new()?;
     let cache = base.cache_dir().join(app);
@@ -349,6 +351,18 @@ async fn init_logger() -> Result<()> {
 
 #[compio::main]
 async fn main() -> Result<()> {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--version" || arg == "-V")
+    {
+        println!(
+            "{} {} ({})",
+            branding::APP_NAME,
+            env!("CARGO_PKG_VERSION"),
+            env!("CARGO_PKG_NAME")
+        );
+        return Ok(());
+    }
     init_logger().await?;
     let config = compio::runtime::spawn_blocking(Config::load_or_default)
         .await

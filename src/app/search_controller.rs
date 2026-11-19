@@ -103,6 +103,7 @@ pub(crate) struct SearchItem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SearchScope {
     Mixed,
+    Bili,
     Single,
     Album,
     Author,
@@ -111,11 +112,18 @@ pub(crate) enum SearchScope {
 
 impl SearchScope {
     /// 带后缀的类型；`Mixed` 无后缀，不在此表。
-    const SUFFIXED: [SearchScope; 4] = [Self::Single, Self::Album, Self::Author, Self::Playlist];
+    const SUFFIXED: [SearchScope; 5] = [
+        Self::Single,
+        Self::Album,
+        Self::Author,
+        Self::Playlist,
+        Self::Bili,
+    ];
 
     pub(super) fn suffix(self) -> &'static str {
         match self {
             Self::Mixed => "",
+            Self::Bili => "@bili",
             Self::Single => "@single",
             Self::Album => "@album",
             Self::Author => "@author",
@@ -126,7 +134,7 @@ impl SearchScope {
     /// NCM cloudsearch 的 `type`；`Mixed` 由 `execute_search` 拆成多请求，没有单一 id。
     pub(super) fn search_type(self) -> Option<i32> {
         match self {
-            Self::Mixed => None,
+            Self::Mixed | Self::Bili => None,
             Self::Single => Some(1),
             Self::Album => Some(10),
             Self::Author => Some(100),
@@ -137,6 +145,7 @@ impl SearchScope {
     pub(super) fn display_name(self) -> &'static str {
         match self {
             Self::Mixed => "综合",
+            Self::Bili => "Bilibili",
             Self::Single => "单曲",
             Self::Album => "专辑",
             Self::Author => "作者",
@@ -166,7 +175,14 @@ pub(super) fn parse_search_input(raw: &str) -> (String, SearchScope) {
         }
     }
 
-    (trimmed.to_string(), SearchScope::Mixed)
+    (
+        trimmed.to_string(),
+        if super::bili::is_video_input(trimmed) || super::bili::collection_link(trimmed).is_some() {
+            SearchScope::Bili
+        } else {
+            SearchScope::Mixed
+        },
+    )
 }
 
 fn is_followed_author_query(keywords: &str, scope: SearchScope) -> bool {
@@ -273,7 +289,7 @@ fn parse_search_items(response: &ApiResponse, scope: SearchScope) -> Vec<SearchI
     };
 
     let (key, parse): (&str, SearchSectionParser) = match scope {
-        SearchScope::Mixed => return Vec::new(),
+        SearchScope::Mixed | SearchScope::Bili => return Vec::new(),
         SearchScope::Single => ("songs", parse_song_items),
         SearchScope::Album => ("albums", parse_album_items),
         SearchScope::Author => ("artists", parse_author_items),
@@ -606,6 +622,19 @@ impl App {
             return;
         };
 
+        if let Some(id) = self
+            .search
+            .results()
+            .get(self.search.focused_idx)
+            .and_then(|i| i.playlist_id.as_deref())
+            .and_then(|id| id.strip_prefix("bili-video:"))
+            .map(str::to_owned)
+        {
+            if let Err(err) = self.open_bili_video(&id).await {
+                self.set_runtime_status(format!("Bilibili: {err}"));
+            }
+            return;
+        }
         match kind {
             SearchItemKind::Song => self.play_focused_search_track().await,
             SearchItemKind::Album => self.open_focused_search_album(),
@@ -703,6 +732,12 @@ impl App {
     }
 
     pub(super) async fn handle_search_key(&mut self, key: KeyEvent) {
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('j') {
+            if !self.enqueue_focused_bili_video().await {
+                self.enqueue_focused_track();
+            }
+            return;
+        }
         match key.code {
             KeyCode::Esc | KeyCode::Left => {
                 self.page = self.search_return_page;
@@ -743,12 +778,15 @@ impl App {
         }
 
         self.search.query = raw_query;
+        self.page = Page::Search;
         if let Err(err) = self.execute_search().await {
             self.search.status_line = format!("搜索失败: {}", err);
             self.search.set_results(Vec::new(), 0, false);
         }
         self.playlist_section_return_snapshot = None;
-        self.page = Page::Search;
+        if self.page != Page::Playlist {
+            self.page = Page::Search;
+        }
         self.close_overlay();
     }
 
@@ -765,6 +803,31 @@ impl App {
         self.search.next_offset = 0;
         self.search.has_more = true;
 
+        if scope == SearchScope::Bili {
+            if let Some(link) = super::bili::collection_link(&keywords) {
+                self.search.set_results(Vec::new(), 0, false);
+                self.open_bili_collection_link(link);
+            } else if super::bili::is_video_input(&keywords) {
+                self.search.set_results(Vec::new(), 0, false);
+                self.page = Page::Search;
+                self.open_bili_video(&keywords).await?;
+            } else {
+                let (items, more) = self.api.bili.search(&keywords, 1).await?;
+                self.search.set_results(
+                    items
+                        .into_iter()
+                        .map(super::bili_controller::search_item)
+                        .collect(),
+                    2,
+                    more,
+                );
+            }
+            self.search.status_line = "Bilibili · Enter 打开/播放 · Ctrl+J 加入队列".into();
+            return Ok(());
+        }
+        if self.api.session_cookie().is_none() {
+            return Err(anyhow!("请先登录网易云；B 站搜索请加 @bili"));
+        }
         if scope == SearchScope::Mixed {
             return self.execute_mixed_search(&keywords).await;
         }
@@ -865,6 +928,22 @@ impl App {
             return Ok(0);
         }
 
+        if scope == SearchScope::Bili {
+            let (items, more) = self
+                .api
+                .bili
+                .search(&keywords, self.search.next_offset)
+                .await?;
+            let added = self.search.append_results(
+                items
+                    .into_iter()
+                    .map(super::bili_controller::search_item)
+                    .collect(),
+            );
+            self.search.next_offset += 1;
+            self.search.has_more = more;
+            return Ok(added);
+        }
         // 混合搜索只有末尾的单曲分区可继续分页；辅助分区固定取最相关若干条。
         let search_type = if scope == SearchScope::Mixed {
             1

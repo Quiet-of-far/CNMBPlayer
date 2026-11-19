@@ -53,11 +53,16 @@ pub fn draw_playlist(frame: &mut Frame, app: &mut App) -> Option<Rect> {
     let header_height = (content_area.height * 34 / 100).min(HEADER_MAX_HEIGHT);
     let main = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(header_height), Constraint::Min(1)])
+        .constraints([
+            Constraint::Length(header_height),
+            Constraint::Length(u16::from(app.browse.playlist.bili_collection.is_some())),
+            Constraint::Min(1),
+        ])
         .split(content_area);
 
     draw_playlist_header(frame, app, main[0]);
-    draw_playlist_tracks(frame, app, main[1]);
+    draw_collection_toolbar(frame, app, main[1]);
+    draw_playlist_tracks(frame, app, main[2]);
     if app.config.show_hints {
         draw_playlist_hint(frame, app, hint_area);
     }
@@ -470,4 +475,83 @@ fn draw_playlist_hint(frame: &mut Frame, app: &App, area: Rect) {
             .alignment(Alignment::Left),
         area,
     );
+}
+
+fn draw_collection_toolbar(frame: &mut Frame, app: &mut App, area: Rect) {
+    use crate::app::{bili_collections::CollectionAction, input_controller::HitRect};
+    let Some(collection) = app.browse.playlist.bili_collection.clone() else {
+        return;
+    };
+    if area.is_empty() {
+        return;
+    }
+    let zh = app.config.language == Language::Zh;
+    let mut items = Vec::new();
+    if app.browse.playlist.is_bili_collection {
+        items.push((
+            if zh {
+                "[加入整合集 Ctrl+Shift+J]".into()
+            } else {
+                "[Queue all Ctrl+Shift+J]".into()
+            },
+            CollectionAction::Enqueue,
+        ));
+    } else {
+        items.push((
+            format!(
+                "[{}: {} Ctrl+G]",
+                if zh {
+                    "打开合集"
+                } else {
+                    "Open collection"
+                },
+                collection.title
+            ),
+            CollectionAction::Open,
+        ));
+    }
+    items.push((
+        format!(
+            "[{} Ctrl+L]",
+            match (zh, app.collection_is_favorite()) {
+                (true, true) => "取消合集收藏",
+                (true, false) => "收藏合集",
+                (false, true) => "Unsave collection",
+                (false, false) => "Save collection",
+            }
+        ),
+        CollectionAction::Favorite,
+    ));
+    if app.browse.playlist.is_bili_collection {
+        items.push((
+            if zh {
+                "[刷新 Ctrl+R]".into()
+            } else {
+                "[Refresh Ctrl+R]".into()
+            },
+            CollectionAction::Refresh,
+        ));
+    }
+    let mut x = area.x.saturating_add(1);
+    for (text, action) in items {
+        let width = display_width(&text).min(u16::MAX as usize) as u16;
+        if x.saturating_add(width) > area.right() {
+            break;
+        }
+        let rect = Rect::new(x, area.y, width, 1);
+        frame.render_widget(
+            Paragraph::new(text).style(Style::default().fg(app.theme.color_accent2())),
+            rect,
+        );
+        app.push_collection_hit(
+            HitRect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            },
+            action,
+        );
+        x = x.saturating_add(width + 1);
+    }
 }

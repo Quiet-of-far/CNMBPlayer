@@ -387,6 +387,8 @@ pub(super) async fn fetch_album_page_from_song(
 #[derive(Clone)]
 pub(crate) struct PlaylistState {
     pub(crate) id: Option<String>,
+    pub(crate) bili_collection: Option<super::bili::CollectionRef>,
+    pub(crate) is_bili_collection: bool,
     pub(crate) title: String,
     pub(crate) artist: String,
     pub(crate) description: String,
@@ -405,6 +407,8 @@ impl Default for PlaylistState {
     fn default() -> Self {
         Self {
             id: None,
+            bili_collection: None,
+            is_bili_collection: false,
             title: "歌单详情".to_string(),
             artist: "网易云音乐".to_string(),
             description: "从主页进入歌单后加载真实数据。".to_string(),
@@ -708,6 +712,43 @@ impl App {
     }
 
     pub(super) async fn handle_playlist_key(&mut self, key: KeyEvent) {
+        if key.code == KeyCode::Esc {
+            self.cancel_collection_load();
+        }
+        if key
+            .modifiers
+            .contains(crossterm::event::KeyModifiers::CONTROL)
+            && self.browse.playlist.bili_collection.is_some()
+        {
+            use super::bili_collections::CollectionAction;
+            let action = match key.code {
+                KeyCode::Char('g') => Some(CollectionAction::Open),
+                KeyCode::Char('l') => Some(CollectionAction::Favorite),
+                KeyCode::Char('r') if self.browse.playlist.is_bili_collection => {
+                    Some(CollectionAction::Refresh)
+                }
+                KeyCode::Char('J' | 'j')
+                    if key
+                        .modifiers
+                        .contains(crossterm::event::KeyModifiers::SHIFT) =>
+                {
+                    Some(CollectionAction::Enqueue)
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.handle_collection_action(action);
+                return;
+            }
+        }
+        if key
+            .modifiers
+            .contains(crossterm::event::KeyModifiers::CONTROL)
+            && key.code == KeyCode::Char('j')
+        {
+            self.enqueue_focused_track();
+            return;
+        }
         // 数据还在路上：占位页上的焦点/条目都没有意义，只留返回键。
         if self.browse.playlist_fetch.is_some() {
             if matches!(key.code, KeyCode::Esc | KeyCode::Left) {

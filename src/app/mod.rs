@@ -2,6 +2,11 @@ pub(crate) mod about;
 mod api;
 pub(crate) mod auth;
 mod author;
+pub(crate) mod bili;
+mod bili_auth;
+pub(crate) mod bili_collections;
+mod bili_controller;
+pub(crate) mod bili_login;
 mod browse_controller;
 mod cache_maintenance;
 mod cover_presentation;
@@ -131,6 +136,7 @@ pub(crate) enum Overlay {
     SettingsDownload,
     SettingsAbout,
     SearchBox,
+    BiliAccount,
 }
 
 pub(crate) struct App {
@@ -225,6 +231,9 @@ pub(crate) struct App {
     mpris_last_signature: Option<u64>,
     mpris_last_playback: PlaybackRuntimeState,
     api: ApiState,
+    local_favorites: bili_controller::LocalFavorites,
+    pub(crate) bili_collections: bili_collections::CollectionController,
+    pub(crate) bili_login: bili_login::BiliLogin,
     persistence: PersistenceWorker,
     /// 下载任务表（异步后台任务；状态行与图标都从这里读）。
     downloads: DownloadController,
@@ -241,7 +250,7 @@ impl App {
     pub(crate) async fn new(config: Config, theme: Theme) -> Result<Self> {
         let cache_maintenance = CacheMaintenance::new(config.cache.clone());
         let audio_player = AudioPlayer::new(&config, cache_maintenance.clone())?;
-        let persistence = PersistenceWorker::spawn("cnmplayer-persistence")?;
+        let persistence = PersistenceWorker::spawn("cnmbplayer-persistence")?;
         let saved_cookie = compio::runtime::spawn_blocking(session::load_cookie)
             .await
             .map_err(|_| anyhow!("session read task panicked"))??;
@@ -249,14 +258,30 @@ impl App {
         let mut headers = header::HeaderMap::new();
         headers.insert(
             header::USER_AGENT,
-            header::HeaderValue::from_static("Mozilla/5.0 CNMPlayer/0.1"),
+            header::HeaderValue::from_static("Mozilla/5.0 CNMBPlayer/0.7"),
         );
         headers.insert(
             header::REFERER,
             header::HeaderValue::from_static("https://music.163.com/"),
         );
         let http_client = Client::builder().default_headers(headers).build()?;
-        let api = ApiState::new(saved_cookie.clone(), http_client.clone())?;
+        let mut api = ApiState::new(saved_cookie.clone(), http_client.clone())?;
+        api.bili_quality = config.bili_audio_quality;
+        let saved_bili = compio::runtime::spawn_blocking(crate::data::bili_session::load).await;
+        let mut bili_login = bili_login::BiliLogin::default();
+        match saved_bili {
+            Ok(Ok(Some(session))) => api.bili.auth.restore(session),
+            Ok(Ok(None)) => {}
+            _ => bili_login.status = "B站会话读取失败，保留原文件，可重新扫码登录".into(),
+        }
+        let local_favorites =
+            compio::runtime::spawn_blocking(bili_controller::LocalFavorites::load)
+                .await
+                .map_err(|_| anyhow!("local favorites read task panicked"))?;
+        let collection_favorites =
+            compio::runtime::spawn_blocking(bili_collections::CollectionFavorites::load)
+                .await
+                .map_err(|_| anyhow!("collection favorites read task panicked"))?;
         let wake = api.wake_signal();
         let cache_root = resolve_cache_root(&config);
         let cover_cache_dir = cache_root.join(COVER_CACHE_SUBDIR);
@@ -368,6 +393,9 @@ impl App {
             mpris_last_signature: None,
             mpris_last_playback: PlaybackRuntimeState::Stopped,
             api,
+            local_favorites,
+            bili_collections: bili_collections::CollectionController::new(collection_favorites),
+            bili_login,
             persistence,
             downloads: DownloadController {
                 manager: download_manager,
@@ -383,6 +411,7 @@ impl App {
             covers: CoverPresentation::new(wake),
         };
 
+        app.start_bili_account_check();
         app.load_private_roam_memory().await;
 
         app.sync_terminal_size();
@@ -391,6 +420,11 @@ impl App {
         // 进备用屏幕之前同步 await 的，终端因此有一段时间毫无反馈。
         let skip_roam = app.private_roam_refreshed_today();
         let (steps, target) = startup::initial_plan(saved_cookie.is_some(), skip_roam);
+        let target = if app.bili_account_name().is_some() {
+            Page::Home
+        } else {
+            target
+        };
         app.startup.init = StartupInit::spawn(
             app.config.clone(),
             app.api.clone(),
@@ -447,6 +481,13 @@ impl App {
                 self.lang_text("保存失败", "Save failed")
             ));
         }
+        self.tick_bili_login();
+        self.tick_bili_collections();
+        if std::mem::take(&mut self.bili_login.restore_memory)
+            && self.playback.playback_queue.is_empty()
+        {
+            self.try_restore_playback_memory().await;
+        }
         self.tick_audio().await;
         self.tick_cover_fetch();
         self.tick_lyric_fetch();
@@ -473,7 +514,10 @@ impl App {
         #[cfg(feature = "easter-egg")]
         self.tick_about_easter_egg();
 
-        if self.page == Page::Login && self.login.method == LoginMethod::Qr {
+        if self.page == Page::Login
+            && self.overlay.is_none()
+            && self.login.method == LoginMethod::Qr
+        {
             if self.login.qr_key.trim().is_empty() {
                 return;
             }

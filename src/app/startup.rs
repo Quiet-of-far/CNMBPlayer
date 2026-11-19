@@ -333,12 +333,20 @@ impl App {
                     crate::data::persistence::PersistenceKey::Session,
                     session::clear_cookie,
                 );
-                self.startup.target = Page::Login;
+                self.startup.target = if self.api.bili.auth.snapshot().1.is_some() {
+                    Page::Home
+                } else {
+                    Page::Login
+                };
                 self.startup.init.collapse_to_done();
             }
             StartupEvent::SessionUnavailable => {
                 // 存档保持不动：下次启动还有机会直接恢复登录。
-                self.startup.target = Page::Login;
+                self.startup.target = if self.api.bili.auth.snapshot().1.is_some() {
+                    Page::Home
+                } else {
+                    Page::Login
+                };
                 self.startup.init.collapse_to_done();
             }
             StartupEvent::Vip { unlocked } => self.apply_vip_audio_access(unlocked),
@@ -353,7 +361,7 @@ impl App {
             StartupEvent::QrCode(code) => self.apply_qr_login_code(code),
             StartupEvent::Done { api, deadline } => {
                 self.api = api;
-                if self.session_cookie.is_some() {
+                if self.session_cookie.is_some() || self.startup.target == Page::Home {
                     if step(deadline, self.try_restore_playback_memory())
                         .await
                         .is_none()

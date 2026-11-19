@@ -282,7 +282,9 @@ impl StreamingReader {
     ) -> Result<Self> {
         let writer_lease = cache_maintenance.protect(cache_path.clone());
         let mut request = http.get(url)?;
-        if let Some(cookie) = cookie {
+        if super::bili::is_audio_url(url) {
+            request = request.header("Referer", super::bili::REFERER)?;
+        } else if let Some(cookie) = cookie {
             request = request.header("Cookie", cookie)?;
         }
         let response = compio::time::timeout(Duration::from_secs(30), request.send())

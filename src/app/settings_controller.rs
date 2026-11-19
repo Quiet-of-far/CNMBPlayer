@@ -22,11 +22,11 @@ use std::time::Instant;
 /// 下载路径输入框的长度上限（字符）。
 const DOWNLOAD_PATH_MAX_CHARS: usize = 4096;
 
-const SETTINGS_ROOT_ITEMS: usize = 9;
+const SETTINGS_ROOT_ITEMS: usize = 10;
 pub(crate) const SETTINGS_GENERAL_ITEMS: usize = 6;
 const MPRIS_NAME_MAX_CHARS: usize = 256;
 
-const SETTINGS_PLAYBACK_ITEMS: usize = 7;
+const SETTINGS_PLAYBACK_ITEMS: usize = 9;
 
 const SETTINGS_LYRICS_ITEMS: usize = 5;
 
@@ -297,8 +297,16 @@ impl App {
                 self.overlay = Some(Overlay::SettingsLyrics);
             }
             6 => self.open_download_settings(),
-            7 => self.logout_to_login().await,
-            8 => self.overlay = Some(Overlay::SettingsAbout),
+            7 => {
+                if self.api.session_cookie().is_some() {
+                    self.logout_to_login().await;
+                } else {
+                    self.close_overlay();
+                    self.page = super::Page::Login;
+                }
+            }
+            8 => self.open_bili_account(),
+            9 => self.overlay = Some(Overlay::SettingsAbout),
             _ => {}
         }
     }
@@ -970,6 +978,15 @@ impl App {
                 } else {
                     self.clear_playback_memory();
                 }
+            }
+            7 => {
+                self.config.bili_audio_quality = self.config.bili_audio_quality.cycle(delta);
+                self.api.bili_quality = self.config.bili_audio_quality;
+                self.persist_config();
+            }
+            8 => {
+                self.config.bili_fallback = !self.config.bili_fallback;
+                self.persist_config();
             }
             _ => {}
         }

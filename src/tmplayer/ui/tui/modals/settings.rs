@@ -241,7 +241,7 @@ pub(in crate::tmplayer::ui::tui) fn render_general_settings_modal(
                 );
             } else {
                 let value = if app.config.mpris_name.trim().is_empty() {
-                    "CNMPlayer"
+                    crate::branding::APP_NAME
                 } else {
                     app.config.mpris_name.as_str()
                 };

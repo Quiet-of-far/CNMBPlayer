@@ -548,6 +548,13 @@ impl App {
     }
 
     pub(super) fn enter_home_tile(&mut self) {
+        if !self.is_netease_logged_in() {
+            self.set_runtime_status(self.lang_text(
+                "此功能需要登录网易云，可在设置中登录",
+                "Log in to NetEase from settings to use this feature",
+            ));
+            return;
+        }
         if self.browse.home.tiles.is_empty() {
             return;
         }

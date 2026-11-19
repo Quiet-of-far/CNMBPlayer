@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
-const MPRIS_DEFAULT_NAME: &str = "CNMPlayer";
+const MPRIS_DEFAULT_NAME: &str = crate::branding::APP_NAME;
 const MPRIS_PLAY_TOKEN: &str = "@play";
 
 fn resolve_mpris_name<'a>(template: &'a str, title: Option<&str>) -> Cow<'a, str> {

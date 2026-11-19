@@ -107,14 +107,14 @@ jobs:
       - name: Package
         run: |
           mkdir pkg
-          cp "target/${{ matrix.target }}/release/cnmplayer" pkg/
+          cp "target/${{ matrix.target }}/release/cnmbplayer" pkg/
           cp LICENSE THIRD_PARTY_NOTICES.md pkg/
-          (cd pkg && tar -cJf "../CNMPlayer_${TAG}_linux_${ARCH}.tar.xz" cnmplayer LICENSE THIRD_PARTY_NOTICES.md)
+          (cd pkg && tar -cJf "../CNMBPlayer_${TAG}_linux_${ARCH}.tar.xz" cnmbplayer LICENSE THIRD_PARTY_NOTICES.md)
 
       - uses: actions/upload-artifact@v4
         with:
           name: rel-${{ matrix.arch }}
-          path: CNMPlayer_${{ needs.guard.outputs.tag }}_linux_${{ matrix.arch }}.tar.xz
+          path: CNMBPlayer_${{ needs.guard.outputs.tag }}_linux_${{ matrix.arch }}.tar.xz
           if-no-files-found: error
 
   gate:

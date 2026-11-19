@@ -37,6 +37,8 @@ impl BrowseController {
     ) -> Option<super::likes::LikedRefresh> {
         self.playlist_fetch = None;
         self.playlist.cancel_pagination();
+        self.playlist.bili_collection = None;
+        self.playlist.is_bili_collection = false;
         self.playlist.id = Some(fetch.id);
         self.playlist.title = fetch.title;
         self.playlist.artist = fetch.artist;

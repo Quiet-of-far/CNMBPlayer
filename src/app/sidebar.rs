@@ -631,8 +631,16 @@ impl App {
         }
         self.browse.home_sidebar.expanded = true;
         self.animate_home_sidebar();
-        if !self.browse.home_sidebar.created_playlists.is_empty()
-            || !self.browse.home_sidebar.collected_playlists.is_empty()
+        self.ensure_local_sidebar();
+        if self.api.session_cookie().is_none() {
+            self.browse.home_sidebar.reset_focus();
+            return;
+        }
+        if self.browse.home_sidebar.created_playlists.iter().any(|p| {
+            p.id.as_deref().is_some_and(|id| {
+                id != super::bili_controller::LOCAL_FAVORITES && !id.starts_with("bili-collection:")
+            })
+        }) || !self.browse.home_sidebar.collected_playlists.is_empty()
         {
             self.browse.home_sidebar.reset_focus();
             return;
@@ -667,6 +675,7 @@ impl App {
                     self.browse.home_sidebar.created_playlists.len();
                 self.browse.home_sidebar.collected_next_offset =
                     self.browse.home_sidebar.collected_playlists.len();
+                self.ensure_local_sidebar();
                 self.browse.home_sidebar.clamp_focus();
                 self.browse.home_sidebar.status_line = match self.config.language {
                     Language::Zh => format!(
@@ -782,6 +791,13 @@ impl App {
             (playlist_id, item.title.clone())
         };
 
+        if self.open_sidebar_collection(&playlist_id) {
+            return;
+        }
+        if playlist_id == super::bili_controller::LOCAL_FAVORITES {
+            self.open_local_favorites();
+            return;
+        }
         let future = fetch_playlist_page(
             self.api.clone(),
             self.config.language,

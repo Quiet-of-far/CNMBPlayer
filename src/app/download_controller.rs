@@ -310,7 +310,14 @@ impl App {
         }
 
         let queued = self.downloads.manager.is_active();
-        match self.downloads.manager.enqueue(&self.api, request) {
+        match self.downloads.manager.enqueue(
+            &{
+                let mut api = self.api.clone();
+                api.bili_quality = self.config.bili_audio_quality;
+                api
+            },
+            request,
+        ) {
             Ok(()) => {
                 let status = if queued {
                     format!(
@@ -405,7 +412,14 @@ impl App {
                 request.title,
                 request.level.as_api_level()
             );
-            match self.downloads.manager.enqueue(&self.api, request) {
+            match self.downloads.manager.enqueue(
+                &{
+                    let mut api = self.api.clone();
+                    api.bili_quality = self.config.bili_audio_quality;
+                    api
+                },
+                request,
+            ) {
                 Ok(()) => self.set_runtime_status(status),
                 Err(message) => self.set_runtime_status(message),
             }

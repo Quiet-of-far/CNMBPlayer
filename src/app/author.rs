@@ -602,6 +602,8 @@ impl App {
         self.playlist_section_return_snapshot = None;
         // 这一页换成作者页分区：在途的占位拉取作废（同 `apply_playlist_fetch`）。
         self.browse.playlist_fetch = None;
+        self.browse.playlist.bili_collection = None;
+        self.browse.playlist.is_bili_collection = false;
         self.browse.playlist.id = self
             .browse
             .author

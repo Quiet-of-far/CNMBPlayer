@@ -170,3 +170,30 @@ fn corrupt_config_is_rejected_without_replacement() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "not = [valid");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn old_configs_gain_opt_in_bili_defaults_without_changing_other_values() {
+    let mut table = super::DEFAULT_CONFIG.table.clone();
+    table.remove("bili_audio_quality");
+    table.remove("bili_fallback");
+    table.insert("playback_memory".into(), toml::Value::Boolean(true));
+    assert!(super::complete_missing_fields(
+        &mut table,
+        &super::DEFAULT_CONFIG.table
+    ));
+    let mut config: super::Config = toml::Value::Table(table).try_into().unwrap();
+    assert!(!config.bili_fallback);
+    assert_eq!(
+        config.bili_audio_quality,
+        crate::app::bili::BiliQuality::Highest
+    );
+    assert!(config.playback_memory);
+    config.bili_audio_quality = crate::app::bili::BiliQuality::Aac64;
+    config.bili_fallback = true;
+    let restored: super::Config = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+    assert!(restored.bili_fallback);
+    assert_eq!(
+        restored.bili_audio_quality,
+        crate::app::bili::BiliQuality::Aac64
+    );
+}

@@ -3,6 +3,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 pub mod author;
+mod bili_login;
 pub mod home;
 pub mod loading;
 pub mod login;
@@ -17,6 +18,10 @@ pub mod small_window;
 pub mod theme;
 
 pub fn draw_settings(frame: &mut Frame, app: &mut App) {
+    if app.overlay == Some(Overlay::BiliAccount) {
+        bili_login::draw(frame, app);
+        return;
+    }
     if app.is_small_window_context() {
         return;
     }

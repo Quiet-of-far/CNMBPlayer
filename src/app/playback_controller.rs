@@ -137,7 +137,10 @@ impl PlaybackTrack {
         })
     }
 
-    fn from_search_item(item: &SearchItem) -> Option<Self> {
+    pub(super) fn from_search_item(item: &SearchItem) -> Option<Self> {
+        if item.kind != super::search_controller::SearchItemKind::Song {
+            return None;
+        }
         let song_id = item.song_id.as_ref()?.trim().to_string();
         if song_id.is_empty() {
             return None;
@@ -395,6 +398,26 @@ impl App {
         self.tick_playlist_page_fetch();
         self.maybe_prefetch_playback_page();
         self.poll_pending_start();
+        if self.playback.skip_failed {
+            self.playback.skip_failed = false;
+            self.playback.failed_starts += 1;
+            let limit = if self
+                .playback
+                .playback_queue_source_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("bili-collection:"))
+            {
+                self.playback.playback_queue.len()
+            } else {
+                self.playback.playback_queue.len().min(5)
+            };
+            if self.playback.failed_starts < limit {
+                let current = self.playback.playback_index.unwrap_or(0);
+                if current + 1 < self.playback.playback_queue.len() {
+                    self.play_queue_index(current + 1, false).await;
+                }
+            }
+        }
         self.tick_playback_roam_append();
         if self.playback.has_pending_start() {
             return;
@@ -559,6 +582,10 @@ impl App {
             return;
         };
         self.playback.page_advance = None;
+        if announce {
+            self.playback.failed_starts = 0;
+        }
+        self.playback.skip_failed = false;
         self.playback.cancel_pending_start();
         self.playback.audio_player.stop();
         self.playback.playback_index = Some(index);
@@ -583,7 +610,21 @@ impl App {
 
         let generation = self.playback.playback_generation.wrapping_add(1);
         self.playback.playback_generation = generation;
-        let quality = self.config.audio_quality.as_api_level().to_string();
+        let bili_quality = self.config.bili_audio_quality;
+        let fallback = self.config.bili_fallback;
+        let quality = if super::bili::is_bili(&track.song_id) {
+            format!("bili-{}", bili_quality.key())
+        } else if fallback {
+            format!(
+                "{}-bili-{}",
+                self.config.audio_quality.as_api_level(),
+                bili_quality.key()
+            )
+        } else {
+            self.config.audio_quality.as_api_level().to_string()
+        };
+        let ncm_quality = self.config.audio_quality.as_api_level().to_string();
+        let fallback_track = track.clone();
         let path = self
             .playback
             .audio_player
@@ -629,12 +670,30 @@ impl App {
                     // as before background preparation was introduced.
                 }
                 let mut api = api;
-                let url = api
-                    .song_stream_url_with_quality(&song_id, &quality)
+                api.bili_quality = bili_quality;
+                let url = match api
+                    .song_stream_url_with_quality(&song_id, &ncm_quality)
                     .await
-                    .map_err(|err| err.to_string())?;
+                {
+                    Ok(url) => url,
+                    Err(err) if fallback && err.is::<super::api::NoAudioSource>() => api
+                        .bili
+                        .replacement(
+                            &fallback_track.title,
+                            &fallback_track.artist,
+                            fallback_track.duration_ms,
+                            bili_quality,
+                        )
+                        .await
+                        .map_err(|_| "No matching Bilibili audio found".to_string())?,
+                    Err(err) => return Err(err.to_string()),
+                };
                 let reader = StreamingReader::new(
-                    api.http_client(),
+                    if super::bili::is_audio_url(&url) {
+                        api.bili.http()
+                    } else {
+                        api.http_client()
+                    },
                     &url,
                     path,
                     cookie.as_deref(),
@@ -763,6 +822,7 @@ impl App {
                 }
                 match result {
                     Ok(prepared) => {
+                        self.playback.failed_starts = 0;
                         if let Err(err) = self.playback.audio_player.play_prepared(
                             prepared.source,
                             prepared.stream_handle,
@@ -791,6 +851,8 @@ impl App {
                         }
                     }
                     Err(err) => {
+                        self.playback.skip_failed = super::bili::is_bili(&pending.track.song_id)
+                            || self.config.bili_fallback;
                         self.playback.playback_state = PlaybackRuntimeState::Stopped;
                         self.set_runtime_status(format!(
                             "{}: {err}",
@@ -1105,6 +1167,8 @@ pub(crate) struct PlaybackController {
     roam_advance: Option<bool>,
     pending_start: Option<PendingPlayback>,
     playback_generation: u64,
+    skip_failed: bool,
+    failed_starts: usize,
     pub(super) roam_append: Option<super::owned_task::SharedTask<Vec<PlaylistTrack>>>,
 }
 
@@ -1128,6 +1192,8 @@ impl PlaybackController {
             roam_advance: None,
             pending_start: None,
             playback_generation: 0,
+            skip_failed: false,
+            failed_starts: 0,
             roam_append: None,
         }
     }
@@ -1186,6 +1252,7 @@ impl PlaybackController {
     pub(super) fn cancel_pending_start(&mut self) {
         self.pending_start = None;
         self.roam_advance = None;
+        self.skip_failed = false;
         self.playback_generation = self.playback_generation.wrapping_add(1);
     }
 
@@ -1204,7 +1271,7 @@ impl PlaybackController {
         self.page_advance = None;
     }
 
-    fn replace_queue(
+    pub(super) fn replace_queue(
         &mut self,
         queue: Vec<PlaybackTrack>,
         index: Option<usize>,

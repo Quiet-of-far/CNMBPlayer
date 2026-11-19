@@ -25,7 +25,7 @@ to a terminal UI.
 
 ## Development environment
 
-Rust 1.95 or newer. `rust-toolchain.toml` requests the current stable toolchain, so with rustup `cargo` uses the latest installed stable. The root crate (`cnmplayer`) and the vendored `ncm-api` crate both use edition 2024.
+Rust 1.95 or newer. `rust-toolchain.toml` requests the current stable toolchain, so with rustup `cargo` uses the latest installed stable. The root crate (`cnmbplayer`) and the vendored `ncm-api` crate both use edition 2024.
 
 The locked dependencies require Rust 1.95: `compio-driver 0.12.4` uses [`std::cfg_select!`](https://doc.rust-lang.org/stable/std/macro.cfg_select.html), stabilized in 1.95. Dependency manifest declarations suggested 1.90, but an actual 1.90 build failed at `compio-buf 0.8.3`'s `MaybeUninit` slice API and a 1.93 build failed at `cfg_select!`. Edition 2024 alone would only require 1.85; neither edition nor incomplete manifest declarations establish the real dependency MSRV. The root and vendored crate share one workspace lockfile.
 
