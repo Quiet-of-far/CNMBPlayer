@@ -3,6 +3,7 @@ use super::cover_state::CoverFetchState;
 use super::search_controller::{SearchItem, SearchItemKind};
 use super::{App, Page};
 use crate::data::{assets, atomic_file};
+use crate::status;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -90,7 +91,7 @@ impl App {
                 None,
                 None,
             );
-            self.play_queue_index(0, true).await;
+            self.play_queue_index(0).await;
             if collection.is_some() {
                 self.show_bili_tracks(tracks[0].album.clone(), tracks, Page::Search);
             }
@@ -135,7 +136,7 @@ impl App {
     }
     pub(super) fn open_local_favorites(&mut self) {
         if let Some(error) = self.local_favorites.error.clone() {
-            self.set_runtime_status(error);
+            status::error(error);
         }
         self.show_bili_tracks(
             self.lang_text("本地收藏", "Local favorites").into(),
@@ -200,7 +201,7 @@ impl App {
             self.browse.playlist.focused_idx =
                 focused.min(self.local_favorites.tracks.len().saturating_sub(1));
         }
-        self.set_runtime_status(self.lang_text("本地收藏已更新", "Local favorites updated"));
+        status::info(self.lang_text("本地收藏已更新", "Local favorites updated"));
         Ok(())
     }
     pub(super) fn ensure_local_sidebar(&mut self) {
@@ -244,7 +245,7 @@ impl App {
                 }
             }
             Ok(tracks) => self.show_bili_tracks(tracks[0].album.clone(), tracks, Page::Search),
-            Err(err) => self.set_runtime_status(format!("Bilibili: {err}")),
+            Err(err) => status::error(format!("Bilibili: {err}")),
         }
         true
     }
@@ -255,7 +256,7 @@ impl App {
         self.playback.playback_queue_cover_url = None;
         self.playback.playback_queue_cover = None;
         self.persist_playback_memory();
-        self.set_runtime_status(self.lang_text("已加入播放队列", "Added to queue"));
+        status::info(self.lang_text("已加入播放队列", "Added to queue"));
     }
     pub(super) fn enqueue_focused_track(&mut self) {
         let track = match self.page {
@@ -275,9 +276,7 @@ impl App {
         if let Some(track) = track {
             self.append_queue_track(track);
         } else {
-            self.set_runtime_status(
-                self.lang_text("请先展开视频分 P 列表", "Open the video's parts first"),
-            );
+            status::info(self.lang_text("请先展开视频分 P 列表", "Open the video's parts first"));
         }
     }
 }

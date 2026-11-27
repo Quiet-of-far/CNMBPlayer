@@ -138,11 +138,18 @@ async fn live_collection_sample() {
     let details = client.video_details("BV1ReJD6DEJP").await.unwrap();
     let reference = details.collection.unwrap();
     assert_eq!(reference.id, 9148104);
-    assert_eq!(reference.title, "亲情");
     let from_video = client.collection_from_member(reference).await.unwrap();
-    assert_eq!(from_video.videos, 23);
-    assert_eq!(from_video.tracks.len(), 23);
-    assert!(from_video.skipped.is_empty());
+    let playable_videos: std::collections::HashSet<_> = from_video
+        .tracks
+        .iter()
+        .map(|track| super::super::parse_id(&track.id).unwrap().0)
+        .collect();
+    assert!(playable_videos.contains("BV1ReJD6DEJP"));
+    assert_eq!(from_video.videos, from_video.collection.video_count);
+    assert_eq!(
+        from_video.videos,
+        playable_videos.len() + from_video.skipped.len()
+    );
     for track in from_video.tracks.iter().take(2) {
         assert!(super::super::is_audio_url(
             &client
@@ -151,7 +158,6 @@ async fn live_collection_sample() {
                 .unwrap()
         ));
     }
-    assert!(from_video.tracks[0].id.starts_with("bili:BV1UWhJ6jEG9:"));
     let from_link = client
         .collection_from_link(CollectionLink {
             mid: 1505799887,
@@ -159,12 +165,17 @@ async fn live_collection_sample() {
         })
         .await
         .unwrap();
+    assert_eq!(from_link.skipped, from_video.skipped);
     assert_eq!(
         from_link.tracks.iter().map(|t| &t.id).collect::<Vec<_>>(),
         from_video.tracks.iter().map(|t| &t.id).collect::<Vec<_>>()
     );
     eprintln!(
-        "Sample collection 亲情: 23 videos, 23 parts; member entry and collection URL have identical order"
+        "Sample collection {}: {} videos, {} playable parts, {} skipped; member entry and collection URL have identical order",
+        from_video.collection.title,
+        from_video.videos,
+        from_video.tracks.len(),
+        from_video.skipped.len()
     );
 }
 

@@ -72,7 +72,7 @@ Playback belongs to the host: streaming with a local cache, queue memory, privat
 - Playlist page — also used for albums, there is no separate album page; a header (cover, title, author, description, track count) above a virtualized track list, 100 tracks per fetch. Browsing and playback share one source-bound cursor, so a page fetched by either is appended to both
 - Artist page: avatar, name, hot-song / album / EP / single counts and a tile grid per section
 - Search page: a keyword searches artists, playlists and songs at once, with a trailing suffix to narrow the type (see [Search syntax](#search-syntax))
-- Private roam: keeps the last played track at the head; reaching the end of the list fetches more (three API calls merged and de-duplicated); the tile cover follows the currently playing roam song
+- Private roam: refreshed on the first startup of each UTC day, keeping the last played track at the head; skipped when the restored playback queue comes from private roam and caught up on the next non-roam startup; reaching the end of the list fetches more (three API calls merged and de-duplicated); the tile cover follows the currently playing roam song. On the private roam page `M` cycles the recommendation mode (Default → Familiar → Explore, shown in the title as `Private Roam · Default`) and refetches the whole list; while roam is playing the current song stays at the head and the rest of the queue switches to the new mode. The mode is saved with the roam data
 - Navigation: Enter opens or plays, Esc / Left goes back, Tab / Down and Shift+Tab / Up move, PageUp / PageDown jump one page
 - Mouse: the wheel scrolls, a single click focuses, a double click activates; the collapsed player bar's previous / play-pause / next, like and repeat-mode buttons and its progress bar are clickable
 
@@ -102,7 +102,7 @@ Artists and playlists are capped at the 5 most relevant hits and never paginate;
 - Like / unlike from the fullscreen page and from the collapsed player bar
 - Repeat modes: sequence → shuffle → loop all → loop one; shuffle plays every song in the queue once per round and previous walks back the songs actually played
 - Playlist playback prefetches the next page when entering the last three loaded tracks, and waits for an unfinished page instead of stopping or wrapping early. In shuffle mode the loaded songs are played through first (the next page is prefetched when three of them remain); each newly loaded page is shuffled on its own and played after them
-- Linux media control (MPRIS, bus suffix `cnmbplayer`) with metadata and cover art
+- System media control with metadata and cover art: MPRIS on Linux (bus suffix `cnmbplayer`), System Media Transport Controls (SMTC) on Windows
 
 ### Downloads
 
@@ -143,7 +143,7 @@ Entering the mode closes the sidebar and any open overlay. Settings, the search 
 
 - Themes: loaded dynamically from `themes/*.toml` — 20 built-ins, `frappe` by default; drop in your own toml and it joins the cycle. Files that fail validation are skipped, and a broken selected theme falls back to the default
 - UI language: `zh` / `en`
-- 25 rebindable shortcuts with conflict detection; `Ctrl+Alt+R` restores the defaults
+- 26 rebindable shortcuts with conflict detection; `Ctrl+Alt+R` restores the defaults
 - Transparent background, album-cover border and hint lines
 - Startup: a loading page (ASCII title plus progress bar) appears first, while login restore and recommendation fetches run in the background step by step; an unusable saved session hands over to the login page
 - About modal with braille art, and a hidden easter egg inside it (the `easter-egg` cargo feature, compiled in by default and removable with `--no-default-features`)
@@ -207,10 +207,14 @@ sudo apt install -y build-essential cmake pkg-config \
 
 `libchafa-dev` must be chafa ≥ 1.8.0 (the image renderer probes it through `pkg-config`), and `libclang-dev` plus `libpipewire-0.3-dev` are needed because the PipeWire audio backend generates bindings at build time. `libasound2-dev` is a build-time requirement only: `cpal` compiles its ALSA backend unconditionally on Linux, while playback itself goes through PipeWire.
 
+On Windows, `cargo build --release` needs only the Rust toolchain (the MSVC target and its linker); no third-party C library is built or linked. chafa is not used there (cover art uses ratatui-image's built-in halfblock renderer), TLS goes through SChannel and audio through WASAPI. Windows builds are not produced or tested by CI yet.
+
 ### Requirements
 
 - Linux with PipeWire for audio (the ALSA backend is deprecated), and the chafa shared library at runtime
 - A Nerd Font is required for the playback and navigation icons; the application never guesses glyph availability from `TERM`
+
+When the system default output changes or disappears (for example, unplugging headphones), playback pauses and keeps its position. It does not resume on its own; press play to continue on the current output. Only real output-stream failures stop playback; the failure is reported as an error (see below).
 
 ## First Run and Asset Root
 
@@ -224,14 +228,14 @@ The root holds (files appear as you use the app):
 - `auth/session.toml` — the persisted login cookie (refreshed cookies from the server are written back)
 - `auth/device.toml` — the persisted device ID; kept across logouts so the client keeps one device identity
 - `playback/session.toml` — the remembered queue (written while `playback_memory` is on)
-- `private_roam/session.toml` — the private-roam list, its last played position and the cached cover
+- `private_roam/session.toml` — the private-roam list, its last played position, recommendation mode and the cached cover
 
 The cache root defaults to the OS cache directory (`~/.cache/cnmplayer` on Linux) and can be moved with `cache.path`. It holds:
 
 - `audio/<song_id>__<quality>.audio` — finished downloads; a transfer in flight is a `.part` file and is removed on failure or cancellation (a hard kill can leave one behind)
 - `cover/` — cover images fetched for the now-playing track
 - `mpris_art/` — cover files exported for the MPRIS player
-- `Player.log` and `Player.stderr.log` — application log and the native audio backends' stderr (both capped at 4 MB)
+- `Player.log` and `Player.stderr.log` — application log and the native audio backends' stderr (both capped at 4 MB). General runtime status goes to `Player.log`. Errors are also printed to the terminal after CNMBPlayer exits (including fatal errors and panics)
 
 ## Configuration
 
@@ -257,7 +261,7 @@ The repository's `config/default.toml` is embedded at build time and is the sing
 | `small_window_display` | `true` | Compact layouts for small terminals |
 | `home_more_recommend` | `false` | Expand the home page beyond the three pinned tiles |
 | `scrobble` | `false` | General Settings → Scrobble to NetEase: report each listen of 20 s or more (paused time excluded) to NetEase listening history when switching songs, when playback stops and on exit; may carry account risk-control risk |
-| `mpris_name` | `""` | General Settings → MPRIS Service Name: plain text or `@play` for the current title (retained while paused); empty input or no current title uses `CNMBPlayer` |
+| `mpris_name` | `""` | General Settings → MPRIS Service Name: plain text or `@play` for the current title (retained while paused); empty input or no current title uses `CNMBPlayer`. On Windows the row is shown as Media Source Name and is disabled for now, because SMTC takes the source name from the app registration rather than this setting |
 | `default_opening_title` | `""` | Replaces the ASCII banner on the login and loading pages; supports `\n` |
 | `audio_quality` | `exhigh` | `standard`, `higher`, `exhigh`, `lossless`, `hires`, `jyeffect`, `sky`, `dolby`, `jymaster`; clamped to `exhigh` without VIP |
 | `download_audio_quality` | `exhigh` | Download quality: same option set as `audio_quality`, VIP-aware as well |
@@ -274,7 +278,7 @@ The repository's `config/default.toml` is embedded at build time and is the sing
 | `cache.max_size_mb` | `500` | Size ceiling for the LRU pass |
 | `cache.max_age_days` | `7` | Age limit for the TTL pass |
 | `cache.clean_on_startup` | `true` | Run the cleanup while starting |
-| `keybind_*` | see below | 25 rebindable shortcuts |
+| `keybind_*` | see below | 26 rebindable shortcuts |
 
 Cleanup runs as an age pass followed by a size LRU pass, and only looks at files directly inside the directory.
 
@@ -312,9 +316,10 @@ A binding that collides with another slot is rejected, and `Ctrl+Alt+R` inside t
 | `keybind_toggle_subscribe` | `L` | Follow / unfollow the artist on the artist page, or collect / uncollect the playlist, album, EP or single on the playlist page (host only; the heart right of the title does the same) |
 | `keybind_fullscreen_open_artist` | `Ctrl+A` | Open the current song's artist page (fullscreen page only). With several artists each press highlights the next one; stop pressing for 0.8 s to open the highlighted artist, any other key cancels |
 | `keybind_fullscreen_open_album` | `Ctrl+S` | Open the current song's album page (fullscreen page only) |
+| `keybind_private_roam_mode` | `M` | Cycle the private roam mode (Default → Familiar → Explore) and refetch the list (private roam page only) |
 
-The fullscreen-only slots are inert in the host: there they fall through to page navigation instead.
-Conflicts are only checked between slots that act on the same side, so a host-only slot may share a key with a fullscreen-only one (`L`, `Ctrl+S`).
+The fullscreen-only slots are inert in the host: there they fall through to page navigation instead, and so does `keybind_private_roam_mode` outside the private roam page.
+Conflicts are only checked between slots that act on the same side, so a host-only slot may share a key with a fullscreen-only one (`L`, `Ctrl+S`, `M`).
 Keys that close a modal follow their slot: the settings modal closes on `keybind_settings` and the search box on `keybind_search_box`, so rebinding a slot also retires its old key.
 
 ### Fixed shortcuts
@@ -344,6 +349,7 @@ Search, playlist and artist pages:
 - `Enter` opens or plays the focused item, `Esc` or `Left` goes back
 - `Tab` / `Down` next item, `Shift+Tab` / `Up` previous item
 - `PageUp` / `PageDown` move a whole page (search and playlist pages)
+- `M` cycles the recommendation mode on the private roam page
 
 Settings modal:
 
@@ -364,8 +370,8 @@ Fullscreen page:
 
 ## Notes
 
-- `--version` / `-V` prints the application name and version; launch without arguments for the TUI. Environment variables include `CNMBPLAYER_ASSET_DIR` (asset root; legacy `CNMPLAYER_ASSET_DIR` is supported) and `COLORTERM` / `TERM` (color capability detection).
-- Prebuilt artifacts and AUR packages are produced for Linux `amd64` and `aarch64` only. MPRIS is Linux-only as well.
+- `--version` / `-V` prints the application name and version; launch without arguments for the TUI. Environment variables include `CNMBPLAYER_ASSET_DIR` (asset root; legacy `CNMPLAYER_ASSET_DIR` is supported) and `COLORTERM` / `TERM` (color capability detection); on Windows, color detection also reads `WT_SESSION` (Windows Terminal), `TERM_PROGRAM` and `ConEmuANSI`, and defaults to true color when the console accepts VT sequences.
+- Prebuilt artifacts and AUR packages are produced for Linux `amd64` and `aarch64` only. Media control is MPRIS on Linux and SMTC on Windows (Windows 10 1607 or later); other platforms have none.
 - API responses and cover downloads have a 30-second deadline covering headers and the complete body; slow audio bodies stay cooperatively cancellable instead of imposing a total song-download deadline.
 - Cover art never falls back to ASCII art: at most a transient halfblock preview is shown while loading, and missing or failed artwork stays blank.
 
@@ -375,11 +381,11 @@ Fullscreen page:
 - TUI: ratatui + crossterm
 - Async and networking: compio + cyper
 - NetEase API client: [CRIA](https://github.com/alpaca-herd/cria) (crate `cria-api`, imported as `cria`), split out of this repository; see *Related Projects*
-- Playback: rodio + symphonia (mp3 / flac) over PipeWire
+- Playback: rodio + symphonia (mp3 / flac) over PipeWire (WASAPI on Windows)
 - Metadata, artwork and download tags: image + qrcode + lofty
-- Image rendering: ratatui-image + chafa
+- Image rendering: ratatui-image + chafa (built-in halfblocks on Windows)
 - Visualization: internal Cava Rust spectrum port (realfft) fed by a shared playback PCM tap
-- Linux media control: mpris-server
+- System media control: mpris-server on Linux, SMTC through the `windows` crate on Windows
 - Fullscreen playback: embedded `src/tmplayer/` UI using host playback and shared configuration
 
 ## Development
@@ -394,6 +400,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 
 CI (`ci.yml`) runs check and test for the default and `--no-default-features` builds on stable, then fmt and clippy gates. The API client is checked in the CRIA repository's own CI.
 Release (`release.yml`) runs the test gates before publishing, publishes `SHA256SUMS` alongside the `x86_64` and `aarch64` tarballs, and maintains the AUR packages.
+
+Windows-only code lives in `windows/` and is mounted with `#[cfg(windows)]` + `#[path]`, so Linux builds never compile it. Check it from Linux with `rustup target add x86_64-pc-windows-gnu` and `cargo clippy --target x86_64-pc-windows-gnu --all-targets --all-features -- -D warnings`.
 
 ## Related Projects
 

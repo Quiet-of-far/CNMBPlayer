@@ -140,7 +140,12 @@ async fn live_linux_bili_audio() {
     config.cache.path = Some(root.display().to_string());
     config.cache.clean_on_startup = false;
     let maintenance = CacheMaintenance::new(config.cache.clone());
-    let mut player = AudioPlayer::new(&config, maintenance.clone()).unwrap();
+    let mut player = AudioPlayer::new(
+        &config,
+        maintenance.clone(),
+        crate::render::wake::WakeSignal::default(),
+    )
+    .unwrap();
     let path = player.cached_song_path(&tracks[0].id, "bili-highest");
     let (progress_tx, progress_rx) = see::sync::channel((0, 0));
     let source = Box::new(

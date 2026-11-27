@@ -2,6 +2,7 @@ use super::bili_auth::{AccountStatus, QrSession, QrStatus};
 use super::owned_task::{SharedTask, peek_shared_future, spawn_shared};
 use super::{App, Overlay, Page};
 use crate::data::bili_session;
+use crate::status;
 use crossterm::event::{KeyCode, KeyEvent};
 use std::time::{Duration, Instant};
 
@@ -169,7 +170,7 @@ impl App {
                     "Bilibili login expired; using guest mode. Scan again to sign in.",
                 )
                 .into();
-            self.set_runtime_status(self.bili_login.status.clone());
+            status::info(self.bili_login.status.clone());
             let store = self.api.bili.auth.clone();
             self.bili_login.maintenance = Some(spawn_shared(
                 Box::pin(async move {
@@ -188,7 +189,7 @@ impl App {
         if let Some(result) = peek_shared_future(&self.bili_login.maintenance).cloned() {
             self.bili_login.maintenance = None;
             if let Err(error) = result {
-                self.set_runtime_status(error);
+                status::error(error);
             }
         }
         if let Some((generation, result)) = peek_shared_future(&self.bili_login.health).cloned() {
@@ -338,7 +339,7 @@ impl App {
                         self.lang_text("已登录B站", "Signed in to Bilibili"),
                         self.bili_account_name().unwrap_or_default()
                     );
-                    self.set_runtime_status(self.bili_login.status.clone());
+                    status::info(self.bili_login.status.clone());
                     if self.page == Page::Login {
                         self.close_overlay();
                         self.page = Page::Home;
@@ -354,7 +355,7 @@ impl App {
                             "Signed out of Bilibili; using guest mode",
                         )
                         .into();
-                    self.set_runtime_status(self.bili_login.status.clone());
+                    status::info(self.bili_login.status.clone());
                 }
                 Ok(LoginResult::Committed(false) | LoginResult::LoggedOut(false)) => {
                     self.bili_login.phase = LoginPhase::Idle;

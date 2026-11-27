@@ -3,6 +3,7 @@ use super::input_controller::HitRect;
 use super::owned_task::{SharedTask, peek_shared, spawn_shared};
 use super::{App, Page};
 use crate::data::{assets, atomic_file};
+use crate::status;
 use anyhow::{Result, anyhow, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, path::Path};
@@ -203,7 +204,7 @@ impl App {
                     self.browse.playlist.cover.load(self.api.clone(), url);
                 }
                 if !load.skipped.is_empty() {
-                    self.set_runtime_status(format!(
+                    status::info(format!(
                         "{}: {}",
                         self.lang_text("已跳过失效/无权限视频", "Skipped unavailable videos"),
                         load.skipped.join(", ")
@@ -212,7 +213,7 @@ impl App {
                 if self.bili_collections.favorites.contains(load.collection.id)
                     && let Err(error) = self.save_collection_favorite(load.collection.clone(), true)
                 {
-                    self.set_runtime_status(error.to_string());
+                    status::error(error.to_string());
                 }
                 self.browse.playlist.bili_collection = Some(load.collection);
             }
@@ -224,7 +225,7 @@ impl App {
                         "Collection load failed; Ctrl+R retries"
                     )
                 );
-                self.set_runtime_status(self.browse.playlist.description.clone());
+                status::error(self.browse.playlist.description.clone());
             }
         }
     }
@@ -257,7 +258,7 @@ impl App {
                     .filter_map(super::playback_controller::PlaybackTrack::from_playlist_track)
                     .collect::<Vec<_>>();
                 if tracks.is_empty() {
-                    self.set_runtime_status(
+                    status::info(
                         self.lang_text("合集尚无可加入的音轨", "No collection tracks to enqueue"),
                     );
                     return;
@@ -269,7 +270,7 @@ impl App {
                 self.playback.playback_queue_cover_url = None;
                 self.playback.playback_queue_cover = None;
                 self.persist_playback_memory();
-                self.set_runtime_status(format!(
+                status::info(format!(
                     "{} {count}",
                     self.lang_text("合集音轨已加入队列：", "Collection tracks queued:")
                 ));
@@ -277,12 +278,12 @@ impl App {
             CollectionAction::Favorite if !self.collection_loading() => {
                 let add = !self.bili_collections.favorites.contains(collection.id);
                 match self.save_collection_favorite(collection, add) {
-                    Ok(()) => self.set_runtime_status(if add {
+                    Ok(()) => status::info(if add {
                         self.lang_text("已收藏整个合集", "Collection saved locally")
                     } else {
                         self.lang_text("已取消合集收藏", "Collection removed from local favorites")
                     }),
-                    Err(error) => self.set_runtime_status(error.to_string()),
+                    Err(error) => status::error(error.to_string()),
                 }
             }
             _ => {}

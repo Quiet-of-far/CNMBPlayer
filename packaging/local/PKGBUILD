@@ -1,7 +1,7 @@
 # Package a release binary built in the repository root.
 pkgname=cnmbplayer
 pkgver=0.7.5
-pkgrel=1
+pkgrel=2
 pkgdesc='Terminal audio player for NetEase Cloud Music and Bilibili'
 arch=('x86_64' 'aarch64')
 url='https://github.com/Quiet-of-far/CNMBPlayer'
